@@ -74,8 +74,13 @@ export default function Settings() {
   // Mood prompts on/off. Saved the moment it's flipped, like the language; off
   // only hides mood everywhere, it never deletes what was logged.
   const [moodTracking, setMoodTracking] = useState<boolean | null>(null);
+  // The Free plans strip on the Plans page; closing it there turns this off.
+  const [freePlansShown, setFreePlansShown] = useState<boolean | null>(null);
   useEffect(() => {
-    fetch('/api/settings').then(r => r.json()).then(d => setMoodTracking(d?.mood_tracking !== false)).catch(() => {});
+    fetch('/api/settings').then(r => r.json()).then(d => {
+      setMoodTracking(d?.mood_tracking !== false);
+      setFreePlansShown(d?.free_plans_hidden !== true);
+    }).catch(() => {});
   }, []);
   // When the library folder is scanned without pressing Scan. Saved the moment
   // it's picked, like mood tracking.
@@ -109,6 +114,22 @@ export default function Settings() {
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
+
+  const changeFreePlansShown = async (on: boolean) => {
+    const prev = freePlansShown;
+    setFreePlansShown(on);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ free_plans_hidden: !on }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setFreePlansShown(prev);
+      flash(t('settings.failed_save'));
+    }
+  };
 
   const changeMoodTracking = async (on: boolean) => {
     const prev = moodTracking;
@@ -555,6 +576,19 @@ export default function Settings() {
                 <div className="rx-seg" role="group" aria-label={t('settings.mood_tracking')}>
                   <button type="button" className={moodTracking ? 'is-on' : ''} aria-pressed={moodTracking} onClick={() => changeMoodTracking(true)}>{t('settings.mood_on')}</button>
                   <button type="button" className={!moodTracking ? 'is-on' : ''} aria-pressed={!moodTracking} onClick={() => changeMoodTracking(false)}>{t('settings.mood_off')}</button>
+                </div>
+              )}
+            </section>
+
+            <section className="st-card st-card--inline">
+              <header>
+                <h2>{t('settings.free_plans')}</h2>
+                <p>{t('settings.free_plans_msg')}</p>
+              </header>
+              {freePlansShown !== null && (
+                <div className="rx-seg" role="group" aria-label={t('settings.free_plans')}>
+                  <button type="button" className={freePlansShown ? 'is-on' : ''} aria-pressed={freePlansShown} onClick={() => changeFreePlansShown(true)}>{t('settings.mood_on')}</button>
+                  <button type="button" className={!freePlansShown ? 'is-on' : ''} aria-pressed={!freePlansShown} onClick={() => changeFreePlansShown(false)}>{t('settings.mood_off')}</button>
                 </div>
               )}
             </section>

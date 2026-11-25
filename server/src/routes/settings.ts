@@ -34,6 +34,8 @@ export default async function (fastify: FastifyInstance) {
     // Whether this profile closed the empty "Extra plan" card on the Plans page,
     // so the main plan gets the whole row. An active extra plan always shows.
     settingsObj.extra_slot_hidden = getProfileSetting(profileId, 'extra_slot_hidden') === '1';
+    // Whether this profile closed the Free plans strip on the Plans page.
+    settingsObj.free_plans_hidden = getProfileSetting(profileId, 'free_plans_hidden') === '1';
     // When this profile's library folder is scanned without anyone pressing Scan.
     settingsObj.auto_scan = autoScanMode(profileId);
     return reply.send(settingsObj);
@@ -67,6 +69,9 @@ export default async function (fastify: FastifyInstance) {
     }
     if (body.extra_slot_hidden !== undefined) {
       setProfileSetting(profileId, 'extra_slot_hidden', body.extra_slot_hidden ? '1' : '0');
+    }
+    if (body.free_plans_hidden !== undefined) {
+      setProfileSetting(profileId, 'free_plans_hidden', body.free_plans_hidden ? '1' : '0');
     }
     if (typeof body.auto_scan === 'string' && (AUTO_SCAN_MODES as readonly string[]).includes(body.auto_scan)) {
       setProfileSetting(profileId, 'auto_scan', body.auto_scan);

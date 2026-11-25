@@ -77,6 +77,48 @@ const TRAY_ICON = path.join(__dirname, 'assets', 'tray-icon.png');
 // --- State -------------------------------------------------------------------
 let tray = null;
 let mainWindow = null;
+
+// --- Links from the website --------------------------------------------------
+// homeworkouthero://plan/<slug> opens that free plan's preview in the app, one
+// click from adding it: the website's "Add to Home Workout Hero" button. The
+// scheme is registered with the system below (and in electron-builder.yml for
+// macOS, which reads it from the app's Info.plist).
+const LINK_SCHEME = 'homeworkouthero';
+/** Where a link asked to go, kept until the window exists to go there. */
+let pendingPath = '';
+
+/** The app path a link points at, or '' for anything that isn't one of ours. */
+function linkPath(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith(LINK_SCHEME + '://')) return '';
+  try {
+    const url = new URL(raw);
+    // homeworkouthero://plan/<slug>: the "host" is the kind, the path the slug.
+    const slug = url.pathname.replace(/^\/+|\/+$/g, '');
+    if (url.hostname === 'plan' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 100) {
+      return 'plans?free=' + slug;
+    }
+  } catch (e) { /* not a URL */ }
+  return '';
+}
+
+/** Bring the app forward on the page a link asked for. */
+function openLink(raw) {
+  const target = linkPath(raw);
+  if (!target) return;
+  log('Opening link:', raw);
+  if (serverState === 'running' && mainWindow) {
+    openApp();
+    // In-app navigation: no reload, so whoever is signed in stays signed in.
+    mainWindow.webContents.send('navigate', '/' + target);
+    return;
+  }
+  pendingPath = target;
+  if (serverState === 'running') openApp();
+  // Otherwise the server is still starting; openApp() picks pendingPath up.
+}
+
+/** A link handed over on the command line (Windows and Linux open links this way). */
+const linkFromArgs = (argv) => (argv || []).find(arg => typeof arg === 'string' && arg.startsWith(LINK_SCHEME + '://')) || '';
 let devProc = null;          // DEV: `npm run dev` child (process group)
 let serverChild = null;      // PACKAGED: utilityProcess running the compiled server
 let serverState = 'stopped'; // 'stopped' | 'starting' | 'running'
@@ -696,9 +738,16 @@ function openApp() {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
+    // A link that came in while the server was (re)starting.
+    if (pendingPath) {
+      mainWindow.webContents.send('navigate', '/' + pendingPath);
+      pendingPath = '';
+    }
     return;
   }
-  const url = currentUrl();
+  // A link that arrived before there was a window opens straight on its page.
+  const url = pendingPath ? currentUrl().replace(/\/$/, '') + '/' + pendingPath : currentUrl();
+  pendingPath = '';
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -868,7 +917,31 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => openApp());
+  // A second launch is how Windows (and Linux) deliver a link while the app is
+  // already running: the link is in its arguments.
+  app.on('second-instance', (_event, argv) => {
+    const link = linkFromArgs(argv);
+    if (link) openLink(link); else openApp();
+  });
+
+  // macOS delivers links here, possibly before the app is ready.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openLink(url);
+  });
+
+  // Register the scheme. In development Electron runs this script through its
+  // own binary, so the script has to be named for the link to come back here.
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
+    } else {
+      app.setAsDefaultProtocolClient(LINK_SCHEME);
+    }
+  } catch (e) { /* registration is a convenience; the app works without it */ }
+
+  // Opened by a link from scratch (Windows, Linux): remember where to go.
+  { const first = linkFromArgs(process.argv); if (first) pendingPath = linkPath(first); }
 
   app.whenReady().then(async () => {
     if (isPackaged) {

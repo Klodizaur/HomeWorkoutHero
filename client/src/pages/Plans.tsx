@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { notify } from '../lib/notify';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Folder, HardDriveUpload, LayoutGrid, List, ListPlus, Plus, Search, Sparkles } from 'lucide-react';
+import { coverPicture } from '../lib/imageResize';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Folder, HardDriveUpload, LayoutGrid, Library, List, ListPlus, Plus, Search, Sparkles } from 'lucide-react';
 import { useIsMobile } from '../lib/useIsMobile';
 import { useMetaLabels } from '../lib/labels';
 import { isTv } from '../lib/tv';
@@ -25,6 +27,8 @@ import PlanPreviewModal from '../components/plans/PlanPreviewModal';
 import CoverPickerModal from '../components/plans/CoverPickerModal';
 import CreateSheet from '../components/plans/CreateSheet';
 import ImportMenu from '../components/plans/ImportMenu';
+import FreePlansLibrary from '../components/plans/FreePlansLibrary';
+import FreePlansStrip from '../components/plans/FreePlansStrip';
 import '../styles/plans.css';
 import { Video } from '../types/video';
 
@@ -236,6 +240,8 @@ export default function Plans() {
   // gets the whole row. null until settings load: the empty card waits for
   // them, so it never flashes up for someone who closed it.
   const [extraSlotHidden, setExtraSlotHidden] = useState<boolean | null>(null);
+  /** Whether this profile closed the Free plans strip; null until settings load, so it can't flash. */
+  const [freePlansHidden, setFreePlansHidden] = useState<boolean | null>(null);
   // Today's freeze reason per active plan (planId -> reason), so the card can
   // show Freeze vs. Unfreeze without computing each plan's full schedule.
   const [freezeStatus, setFreezeStatus] = useState<Record<string, FreezeReason>>({});
@@ -246,6 +252,20 @@ export default function Plans() {
   const [isPlanImportOpen, setIsPlanImportOpen] = useState(false);
   const [freezeSaving, setFreezeSaving] = useState(false);
   const [unfreezingPlanId, setUnfreezingPlanId] = useState<string | null>(null);
+
+  const [freePlansOpen, setFreePlansOpen] = useState(false);
+  /** A free plan to open straight away: from a website link (/plans?free=<slug>). */
+  const [freePlanSlug, setFreePlanSlug] = useState<string | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const slug = new URLSearchParams(location.search).get('free');
+    if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return;
+    setFreePlanSlug(slug);
+    setFreePlansOpen(true);
+    // Done with it: a reload or Back shouldn't reopen the plan.
+    navigate('/plans', { replace: true });
+  }, [location.search, navigate]);
 
   const fetchPlans = async () => {
     const res = await fetch('/api/plan');
@@ -284,6 +304,7 @@ export default function Plans() {
       .then(res => res.json())
       .then(data => {
         setExtraSlotHidden(data?.extra_slot_hidden === true);
+        setFreePlansHidden(data?.free_plans_hidden === true);
         if (Array.isArray(data?.workout_pattern) && data.workout_pattern.some((d: number) => d)) {
           setGlobalPattern(data.workout_pattern);
           // Seeds the builder too. This runs once at mount, before any builder
@@ -293,6 +314,15 @@ export default function Plans() {
       })
       .catch(() => { setExtraSlotHidden(false); /* keep the built-in default */ });
   }, []);
+
+  const saveFreePlansHidden = (hidden: boolean) => {
+    setFreePlansHidden(hidden);
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ free_plans_hidden: hidden }),
+    }).catch(() => {});
+  };
 
   const saveExtraSlotHidden = (hidden: boolean) => {
     setExtraSlotHidden(hidden);
@@ -759,8 +789,11 @@ export default function Plans() {
 
   const handleUploadBackground = async (planId: string, imageFile: File) => {
     setBgUploading(true);
+    // Shrunk first: the cover travels inside exported plan files.
+    let upload = imageFile;
+    try { upload = await coverPicture(imageFile); } catch { /* not decodable here: let the server judge the original */ }
     const formData = new FormData();
-    formData.append('file', imageFile);
+    formData.append('file', upload);
     const res = await fetch(`/api/plan/${planId}/background`, {
       method: 'POST',
       body: formData
@@ -973,6 +1006,10 @@ export default function Plans() {
               {t('ai.build_btn')}
             </button>
           )}
+          <button type="button" className="rx-btn" onClick={() => setFreePlansOpen(true)}>
+            <Library size={17} />
+            {t('free_plans.open_btn')}
+          </button>
           <span className="pl-actions-spacer" />
           {/* Bringing a plan in from a file is one quiet button that asks which
               format, so the two ways of *making* a plan are the only loud ones. */}
@@ -1055,6 +1092,18 @@ export default function Plans() {
       {isTv && activePlans.length === 0 && <div className="pl-none">{t('plans.tv_no_active')}</div>}
 
       {!isTv && <>
+      {/* The newest free plans, until this profile closes the strip; the
+          library offers it back. */}
+      {freePlansHidden === false && (
+        <FreePlansStrip
+          onOpen={slug => { setFreePlanSlug(slug); setFreePlansOpen(true); }}
+          onBrowse={() => { setFreePlanSlug(null); setFreePlansOpen(true); }}
+          onHide={() => {
+            saveFreePlansHidden(true);
+            notify(t('free_plans.strip_hidden_notice'), 'ok');
+          }}
+        />
+      )}
       {otherPlans.length > 0 && (
         <div className="pl-find">
           <div className="pl-find-row">
@@ -1176,6 +1225,10 @@ export default function Plans() {
       {plans.length === 0 && (
         <div className="pl-none">
           {t('plans.no_plans')}
+          <button type="button" className="rx-btn pl-none-free" onClick={() => setFreePlansOpen(true)}>
+            <Library size={17} />
+            {t('free_plans.browse_btn')}
+          </button>
         </div>
       )}
       </>}
@@ -1187,6 +1240,7 @@ export default function Plans() {
           onBuild={openNewPlan}
           onAi={() => setIsAiOpen(true)}
           onImport={() => setIsPlanImportOpen(true)}
+          onFreePlans={() => setFreePlansOpen(true)}
           onBackup={() => setExportTarget('*')}
           onClose={() => setIsCreateOpen(false)}
         />
@@ -1276,6 +1330,18 @@ export default function Plans() {
           planId={exportTarget === '*' ? null : exportTarget}
           planName={plans.find(p => p.id === exportTarget)?.name}
           onClose={() => setExportTarget(null)}
+        />
+      )}
+
+      {freePlansOpen && (
+        <FreePlansLibrary
+          initialSlug={freePlanSlug}
+          stripHidden={freePlansHidden === true}
+          onShowStrip={() => saveFreePlansHidden(false)}
+          onClose={() => { setFreePlansOpen(false); setFreePlanSlug(null); }}
+          onAdded={() => fetchPlans()}
+          // The new plan has to be in the list before its start sheet can open.
+          onStart={async planId => { await fetchPlans(); setStartPlanId(planId); }}
         />
       )}
 

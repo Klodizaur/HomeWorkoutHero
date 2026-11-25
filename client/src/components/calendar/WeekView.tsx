@@ -1,10 +1,8 @@
-import { MouseEvent, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronLeft, ChevronRight, Info, Moon, Play, Snowflake } from 'lucide-react';
-import { useMetaLabels } from '../../lib/labels';
-import { useIsMobile } from '../../lib/useIsMobile';
-import { TagRow } from '../library/LibraryCards';
-import { PlanSchedule, ScheduleDay, WorkoutState, parseDay, scheduleVideoTags, unionDates, workoutState } from './calendarModel';
+import { Check, Info, Moon, Play, Snowflake } from 'lucide-react';
+import { formatDuration } from '../../lib/videoTags';
+import { PlanSchedule, ScheduleDay, WorkoutState, parseDay, unionDates, workoutState } from './calendarModel';
 import { NoteBlock } from './NoteDay';
 
 interface Props {
@@ -21,14 +19,14 @@ interface Item {
 }
 
 /**
- * Weeks as bands of seven days: a column per day on desktop, a row per day on a
- * phone. Tapping a workout starts it; the ⓘ opens that day's details.
+ * Weeks as bands of day cards: three across on a desktop, one on a phone. A
+ * workout day lists every one of its videos (tap one to play it), so a day with
+ * three parts shows all three at once instead of stepping through them. Rest,
+ * frozen and note days are quiet dashed cards; the ⓘ, or tapping one of those,
+ * opens the day's details.
  */
 export default function WeekView({ plans, today, onOpen, onDetails }: Props) {
   const { t, i18n } = useTranslation();
-  const isMobile = useIsMobile();
-  // Part on screen per plan-day, once the user has stepped away from the default.
-  const [parts, setParts] = useState<Record<string, number>>({});
 
   const dates = useMemo(() => unionDates(plans), [plans]);
   const lookups = useMemo(() => plans.map(plan => ({ plan, days: new Map(plan.schedule.map(d => [d.date, d])) })), [plans]);
@@ -69,23 +67,10 @@ export default function WeekView({ plans, today, onOpen, onDetails }: Props) {
               </span>
               <span className="cal-wk-progress">{t('calendar.week_progress', { done: doneCount, total: workouts.length })}</span>
             </div>
-
-            <div className={isMobile ? 'cal-wk-rows' : 'cal-wk-cols'}>
+            <div className="cal-wd-grid">
               {cells.map(cell => (
-                <DayCell
-                  key={cell.date}
-                  date={cell.date}
-                  items={cell.items}
-                  today={today}
-                  mobile={isMobile}
-                  parts={parts}
-                  setPart={(key, value) => setParts(prev => ({ ...prev, [key]: value }))}
-                  onOpen={onOpen}
-                  onDetails={onDetails}
-                />
+                <DayCard key={cell.date} date={cell.date} items={cell.items} today={today} onOpen={onOpen} onDetails={onDetails} />
               ))}
-              {/* Keep seven columns in a short final week. */}
-              {!isMobile && Array.from({ length: 7 - week.length }).map((_, i) => <div key={`pad${i}`} className="cal-cell is-pad" />)}
             </div>
           </section>
         );
@@ -94,173 +79,115 @@ export default function WeekView({ plans, today, onOpen, onDetails }: Props) {
   );
 }
 
-function DayCell({ date, items, today, mobile, parts, setPart, onOpen, onDetails }: {
-  date: string; items: Item[]; today: string; mobile: boolean;
-  parts: Record<string, number>; setPart: (key: string, value: number) => void;
+function DayCard({ date, items, today, onOpen, onDetails }: {
+  date: string; items: Item[]; today: string;
   onOpen: (videoId: string, workoutId: string) => void; onDetails: (date: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const isToday = date === today;
   const day = parseDay(date);
-  // A note day has nothing to start either, so it behaves like rest here.
-  const hasW = items.some(i => i.kind === 'workout' && !i.day.workout?.placeholder);
-  const workoutItems = items.filter(i => i.kind === 'workout');
+  // A note day has nothing to play either, so it reads as a quiet card like rest.
+  const workoutItems = items.filter(i => i.kind === 'workout' && !i.day.workout?.placeholder);
+  const hasW = workoutItems.length > 0;
   const allDone = hasW && workoutItems.every(i => i.day.workout?.isCompleted);
   const dow = day.toLocaleDateString(i18n.language, { weekday: 'short' });
+  const month = day.toLocaleDateString(i18n.language, { month: 'short' });
 
-  const cls = `cal-cell${hasW ? ' has-w' : ''}${allDone ? ' is-done' : ''}${isToday ? ' is-today' : ''}`;
-  // A rest cell has nothing to start, so tapping it opens the day instead.
-  const open = () => { if (!hasW) onDetails(date); };
+  // The day's totals, across every plan running on it.
+  const videoCount = workoutItems.reduce((n, i) => n + (i.day.workout?.videos.length || 0), 0);
+  const seconds = workoutItems.flatMap(i => i.day.workout?.videos || []).reduce((sum, v) => sum + (v.duration || 0), 0);
 
-  const body = items.map(item => {
-    if (item.kind === 'workout' && item.day.workout?.placeholder) {
-      return (
-        <NoteBlock
-          key={`${item.plan.planId}:n`}
-          className="cal-rest"
-          text={item.day.workout.name}
-          done={Boolean(item.day.workout.isCompleted)}
-          minutes={item.day.workout.minutes}
-          kind={item.day.workout.kind}
-          size={mobile ? 15 : 20}
-        />
-      );
-    }
-    if (item.kind !== 'workout') {
-      const frozen = item.kind === 'frozen';
-      return (
-        <div key={`${item.plan.planId}:r`} className={`cal-rest${frozen ? ' is-frozen' : ''}`}>
-          {frozen ? <Snowflake size={mobile ? 15 : 20} /> : <Moon size={mobile ? 15 : 20} />}
-          {t(frozen ? 'calendar.frozen' : 'calendar.rest_day')}
-        </div>
-      );
-    }
-    return (
-      <WorkoutBlock
-        key={item.plan.planId}
-        item={item}
-        today={today}
-        mobile={mobile}
-        part={parts[`${date}:${item.plan.planId}`]}
-        setPart={v => setPart(`${date}:${item.plan.planId}`, v)}
-        onOpen={onOpen}
-        onDetails={() => onDetails(date)}
-      />
-    );
-  });
+  // A date no plan reaches (between one plan ending and the next starting) has nothing to open.
+  const empty = items.length === 0;
+  const cls = `cal-wd${hasW ? '' : ' is-quiet'}${empty ? ' is-empty' : ''}${allDone ? ' is-done' : ''}${isToday ? ' is-today' : ''}`;
 
-  if (mobile) {
-    return (
-      <div className={`${cls} cal-row`} onClick={open}>
-        <div className="cal-row-date">
-          <span className={`cal-row-dow${isToday ? ' is-today' : ''}`}>{dow.toUpperCase()}</span>
-          <span className={`cal-row-num${isToday ? ' is-today' : ''}`}>{day.getDate()}</span>
-        </div>
-        <div className="cal-row-items">{body}</div>
+  return (
+    <div className={cls} onClick={hasW || empty ? undefined : () => onDetails(date)}>
+      <div className="cal-wd-head">
+        <span className="cal-wd-num">{day.getDate()}</span>
+        <span className="cal-wd-date">
+          <span className={`cal-wd-dow${isToday ? ' is-today' : ''}`}>{(isToday ? t('calendar.today') : dow).toUpperCase()}</span>
+          <span className="cal-wd-month">{month}</span>
+        </span>
         {hasW && (
-          <button type="button" className="cal-info cal-info--row" aria-label={t('calendar.details')} onClick={e => { e.stopPropagation(); onDetails(date); }}>
-            <Info size={17} />
+          <span className="cal-wd-sum">
+            {t('calendar.n_videos', { count: videoCount })}
+            {seconds > 0 && <b>{Math.round(seconds / 60)} {t('calendar.duration_min')}</b>}
+          </span>
+        )}
+        {hasW && (
+          <button type="button" className="cal-info" title={t('calendar.details')} aria-label={t('calendar.details')} onClick={e => { e.stopPropagation(); onDetails(date); }}>
+            <Info size={15} />
           </button>
         )}
       </div>
-    );
-  }
 
-  return (
-    <div className={cls} onClick={open}>
-      <div className="cal-cell-head">
-        <span className={`cal-cell-dow${isToday ? ' is-today' : ''}`}>{(isToday ? t('calendar.today') : dow).toUpperCase()}</span>
-        <span className="cal-cell-num">{day.getDate()}</span>
-      </div>
-      {body}
+      {items.map(item => {
+        if (item.kind === 'workout' && item.day.workout?.placeholder) {
+          return (
+            <NoteBlock
+              key={`${item.plan.planId}:n`}
+              className="cal-rest cal-wd-note"
+              text={item.day.workout.name}
+              done={Boolean(item.day.workout.isCompleted)}
+              minutes={item.day.workout.minutes}
+              kind={item.day.workout.kind}
+              size={18}
+            />
+          );
+        }
+        if (item.kind !== 'workout') {
+          const frozen = item.kind === 'frozen';
+          return (
+            <div key={`${item.plan.planId}:r`} className={`cal-rest cal-wd-rest${frozen ? ' is-frozen' : ''}`}>
+              {frozen ? <Snowflake size={18} /> : <Moon size={18} />}
+              {t(frozen ? 'calendar.frozen' : 'calendar.rest_day')}
+            </div>
+          );
+        }
+        return <WorkoutList key={item.plan.planId} item={item} today={today} showPlan={items.length > 1 || item.plan.slot === 'extra'} onOpen={onOpen} />;
+      })}
     </div>
   );
 }
 
-function WorkoutBlock({ item, today, mobile, part, setPart, onOpen, onDetails }: {
-  item: Item; today: string; mobile: boolean; part: number | undefined; setPart: (v: number) => void;
-  onOpen: (videoId: string, workoutId: string) => void; onDetails: () => void;
+/** One plan's workout for the day: every video, each one tap from playing. */
+function WorkoutList({ item, today, showPlan, onOpen }: {
+  item: Item; today: string; showPlan: boolean;
+  onOpen: (videoId: string, workoutId: string) => void;
 }) {
   const { t } = useTranslation();
-  const labels = useMetaLabels();
   const s: WorkoutState = workoutState(item.plan, item.day, today);
-  const n = s.videos.length;
-  const index = Math.min(part ?? s.current, Math.max(n - 1, 0));
-  const video = s.videos[index];
-  const done = s.done;
-
-  const step = (delta: number) => (e: MouseEvent) => {
-    e.stopPropagation();
-    const next = index + delta;
-    if (next >= 0 && next < n) setPart(next);
-  };
-
-  // A single video shows the whole workout's length; parts show their own.
-  const minutes = s.multi
-    ? (video?.duration ? Math.round(video.duration / 60) : null)
-    : s.totalMin;
-  const tags = video ? scheduleVideoTags(video, labels) : [];
-  const play = (e: MouseEvent) => {
-    e.stopPropagation();
-    if (video) onOpen(video.id, s.workout.id);
-  };
-
-  const thumb = (
-    <div className="cal-thumb" onClick={play}>
-      {video?.thumbnail ? <img src={`/thumbnails/${video.thumbnail}`} alt="" loading="lazy" /> : <span className="cal-thumb-empty" />}
-      {done && <span className="cal-thumb-done" />}
-      {minutes ? <span className="cal-thumb-dur">{minutes} {t('calendar.duration_min')}</span> : null}
-      <span className={`cal-thumb-play${done ? ' is-done' : ''}`}>{done ? <Check size={mobile ? 14 : 17} strokeWidth={3} /> : <Play size={mobile ? 13 : 16} />}</span>
-      {s.multi && (
-        <span className="cal-thumb-segs">
-          {s.videos.map((_, i) => <i key={i} className={i === index ? 'is-on' : ''} />)}
-        </span>
-      )}
-      {s.multi && !mobile && (
-        <>
-          <button type="button" className="cal-thumb-arrow is-prev" style={{ opacity: index > 0 ? 1 : 0.35 }} aria-label={t('calendar.prev_part')} onClick={step(-1)}><ChevronLeft size={14} /></button>
-          <button type="button" className="cal-thumb-arrow is-next" style={{ opacity: index < n - 1 ? 1 : 0.35 }} aria-label={t('calendar.next_part')} onClick={step(1)}><ChevronRight size={14} /></button>
-        </>
-      )}
-    </div>
-  );
-
-  const title = s.titles[index] || s.workout.name;
-  const badge = <span className={`rx-badge rx-badge--${item.plan.slot}`}>{t(item.plan.slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>;
-
-  if (mobile) {
-    return (
-      <div className="cal-item cal-item--row">
-        {thumb}
-        <div className="cal-item-text">
-          <div className="cal-item-title">{title}</div>
-          <div className="cal-item-meta">{badge}{done && <span className="cal-item-done">{t('calendar.done')}</span>}</div>
-          <TagRow tags={tags} rows={1} />
-          {s.multi && (
-            <div className="cal-partswitch" onClick={e => e.stopPropagation()}>
-              <button type="button" style={{ opacity: index > 0 ? 1 : 0.35 }} aria-label={t('calendar.prev_part')} onClick={step(-1)}><ChevronLeft size={15} /></button>
-              <span>{t('calendar.part_of', { index: index + 1, total: n })}</span>
-              <button type="button" style={{ opacity: index < n - 1 ? 1 : 0.35 }} aria-label={t('calendar.next_part')} onClick={step(1)}><ChevronRight size={15} /></button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="cal-item">
-      {thumb}
-      <div className="cal-item-title">{title}</div>
-      <TagRow tags={tags} rows={2} />
-      <div className="cal-item-spacer" />
-      <div className="cal-item-foot">
-        {badge}
-        <span className={`cal-item-meta-text${done ? ' is-done' : ''}`}>{done ? t('calendar.done') : ''}</span>
-        <button type="button" className="cal-info" title={t('calendar.details')} aria-label={t('calendar.details')} onClick={e => { e.stopPropagation(); onDetails(); }}>
-          <Info size={14} />
-        </button>
-      </div>
+    <div className="cal-wd-workout">
+      {showPlan && (
+        <div className="cal-wd-plan">
+          <span className={`rx-badge rx-badge--${item.plan.slot}`}>{t(item.plan.slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>
+          <span className="cal-wd-plan-name">{item.plan.planName}</span>
+        </div>
+      )}
+      <ul className="cal-wd-videos">
+        {s.videos.map((video, i) => (
+          <li key={`${video.id}-${i}`}>
+            <button
+              type="button"
+              className={`cal-wd-video${video.isCompleted ? ' is-done' : ''}`}
+              onClick={e => { e.stopPropagation(); onOpen(video.id, s.workout.id); }}
+              title={t('calendar.play')}
+            >
+              <span className="cal-wd-thumb">
+                {video.thumbnail ? <img src={`/thumbnails/${video.thumbnail}`} alt="" loading="lazy" /> : null}
+                <span className={`cal-wd-play${video.isCompleted ? ' is-done' : ''}`}>
+                  {video.isCompleted ? <Check size={13} strokeWidth={3} /> : <Play size={12} />}
+                </span>
+                {video.duration ? <span className="cal-wd-dur">{formatDuration(video.duration)}</span> : null}
+              </span>
+              <span className="cal-wd-title">{s.titles[i] || video.filename}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

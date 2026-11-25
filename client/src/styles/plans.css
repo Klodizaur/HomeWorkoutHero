@@ -678,3 +678,6 @@
 .pl-quick-meta { font-size: 13px; color: var(--t-ink-muted); }
 .pl-quick-heart { flex-shrink: 0; color: var(--t-accent); fill: currentColor; margin-right: 4px; }
 .pl-quick-none { margin: 0; font-size: 14px; color: var(--t-ink-muted); }
+
+/* The way out of an empty Plans page: start from a published plan. */
+.pl-none-free { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 14px auto 0; }

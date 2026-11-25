@@ -541,3 +541,68 @@
 /* A placeholder's planned length, after its note. */
 .cal-note-min { flex-shrink: 0; font-size: 0.85em; font-weight: 600; color: var(--t-ink-muted); white-space: nowrap; }
 .cal-entry--note { flex-direction: column; align-items: stretch; }
+
+/* --- Week: day cards ------------------------------------------------------
+   Three across on a desktop, one on a phone. A workout day lists every video;
+   rest, frozen and note days are dashed and quiet, with the date where every
+   other card has it (top left) and their note centred in the space below. */
+.cal-wd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1099px) { .cal-wd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .cal-wd-grid { grid-template-columns: 1fr; } }
+
+/* A workout day sits a step lighter than its week band, so active days stand out
+   and rest days stay quiet. The light themes' surface is white, which already is;
+   in the dark themes the surface is darker than the band, so they use the tint. */
+.cal-wd { --cal-card: var(--t-surface); display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--t-border); border-radius: 16px; background: var(--cal-card); }
+[data-theme='midnight'] .cal-wd,
+[data-theme='sunset'] .cal-wd,
+[data-theme='forest'] .cal-wd,
+[data-theme='pumpkin-patch'] .cal-wd { --cal-card: var(--t-tint); border-color: transparent; }
+[data-theme='midnight'] .cal-wd.is-done, [data-theme='sunset'] .cal-wd.is-done,
+[data-theme='forest'] .cal-wd.is-done, [data-theme='pumpkin-patch'] .cal-wd.is-done { border-color: var(--t-success-border); }
+.cal-wd.is-today { outline: 2px solid var(--t-accent); outline-offset: -1px; }
+/* Done keeps the card's fill (a green wash would sink it back into the band) and says so in green: border, date badge, ticks. */
+.cal-wd.is-done { border-color: var(--t-success-border); }
+.cal-wd.is-quiet { background: transparent; border: 1.5px dashed var(--t-border-dashed); cursor: pointer; min-height: 120px; }
+/* Nothing planned that day: just the date, small and faded. */
+.cal-wd.is-empty { min-height: 0; cursor: default; opacity: 0.55; }
+
+.cal-wd-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cal-wd-num { width: 30px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--t-tint); color: var(--t-accent); font-size: 14px; font-weight: 700; }
+.cal-wd.is-today .cal-wd-num { background: var(--t-accent); color: #fff; }
+.cal-wd.is-done .cal-wd-num { background: var(--t-success); color: #fff; }
+.cal-wd-date { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.cal-wd-dow { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--t-ink-muted); }
+.cal-wd-dow.is-today { color: var(--t-accent); }
+.cal-wd-month { font-size: 13px; font-weight: 700; }
+.cal-wd-sum { margin-left: auto; display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: var(--t-ink-faint); white-space: nowrap; }
+.cal-wd-sum b { font-size: 13px; color: var(--t-ink-muted); }
+.cal-wd-head .cal-info { flex-shrink: 0; }
+
+/* The quiet cards: their note fills the rest of the card, centred. */
+.cal-wd .cal-wd-rest, .cal-wd .cal-wd-note { min-height: 0; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px 0 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--t-ink-faint); }
+.cal-wd .cal-wd-rest svg { color: var(--t-freeze); }
+.cal-wd .cal-wd-rest.is-frozen { color: var(--t-freeze); }
+.cal-wd .cal-wd-note { color: var(--t-ink); }
+
+.cal-wd-workout { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cal-wd-workout + .cal-wd-workout { padding-top: 10px; border-top: 1px solid var(--t-border); }
+.cal-wd-plan { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cal-wd-plan-name { font-size: 12px; font-weight: 600; color: var(--t-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-wd-videos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cal-wd-video { width: 100%; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; border: none; border-radius: 10px; background: none; color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; }
+.cal-wd-video:hover { background: color-mix(in srgb, var(--t-ink) 6%, transparent); }
+.cal-wd-thumb { position: relative; width: 104px; aspect-ratio: 16 / 9; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: var(--t-tint); }
+.cal-wd-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.cal-wd-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--t-ink); opacity: 0; transition: opacity 0.15s; }
+.cal-wd-video:hover .cal-wd-play, .cal-wd-play.is-done { opacity: 1; }
+.cal-wd-play.is-done { background: var(--t-success); color: #fff; }
+.cal-wd-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cal-wd-video.is-done .cal-wd-title { color: var(--t-ink-muted); }
+/* The video's length on its thumbnail, as on every other thumbnail in the app. */
+.cal-wd-dur { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 5px; background: var(--t-video-chip); color: #fff; font-size: 10px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
+@media (hover: none) { .cal-wd-play { opacity: 1; } }
+[data-theme='midnight'] .cal-wd-num, [data-theme='sunset'] .cal-wd-num,
+[data-theme='forest'] .cal-wd-num, [data-theme='pumpkin-patch'] .cal-wd-num { background: var(--t-surface); }
+.cal-wd.is-done .cal-wd-num { background: var(--t-success); color: #fff; }
+.cal-wd.is-today .cal-wd-num { background: var(--t-accent); color: #fff; }

@@ -74,14 +74,19 @@ describe('POST /api/plan/import', () => {
     expect(workoutsOf(original.id)).toEqual(originalWorkouts);
   });
 
-  it('reuses a video it already has without touching its tags', async () => {
+  it('reuses a video it already has, keeping its tags and only adding the ones it lacks', async () => {
+    // Earlier imports in this file already added the plan's tags; start from hers alone.
+    db.prepare(`UPDATE videos SET equipment = '["mat"]' WHERE id = 'yt-1-row'`).run();
     const before = db.prepare("SELECT * FROM videos WHERE external_id = 'yt-1'").all();
     expect(before).toMatchObject([{ id: 'yt-1-row', filename: 'Her title', equipment: '["mat"]', intensity: 'low' }]);
 
     const res = await users.alice.post('/api/plan/import', { file: exportFile({ name: 'Tags' }) });
     const [planId] = res.json().planIds;
 
-    expect(db.prepare("SELECT * FROM videos WHERE external_id = 'yt-1'").all()).toEqual(before);
+    // Her title and intensity stay hers; the file's "dumbbells" joins her "mat".
+    const after = db.prepare("SELECT * FROM videos WHERE external_id = 'yt-1'").all() as any[];
+    expect(after).toHaveLength(1);
+    expect(after[0]).toEqual({ ...(before[0] as any), equipment: '["mat","dumbbells"]' });
     // The day points at the existing row; the missing local file is left out.
     const ids = JSON.parse(workoutsOf(planId)[0].video_ids);
     const newRow = db.prepare("SELECT id, description FROM videos WHERE external_id = 'yt-new'").get() as any;

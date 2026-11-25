@@ -1,0 +1,173 @@
+/* Free plans: the library of published plans, and one plan's preview. */
+
+.fpl-body { gap: 20px; }
+.fpl-find { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fpl-find-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fpl-find-row .pl-search { flex: 1; min-width: 0; }
+.fpl-view { flex-shrink: 0; }
+
+/* --- Filters --------------------------------------------------------------- */
+.fpl-filter-btn { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 14px; border: 1px solid var(--t-border); border-radius: 14px; background: var(--t-surface); color: var(--t-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fpl-filter-btn:hover, .fpl-filter-btn.is-on { border-color: var(--t-accent); }
+.fpl-filter-count { min-width: 20px; height: 20px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--t-accent); color: #fff; font-size: 12px; font-weight: 700; }
+.fpl-filters { display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid var(--t-border); border-radius: 16px; background: var(--t-subtle); }
+.fpl-filter-group { display: flex; flex-direction: column; gap: 8px; }
+.fpl-filter-title { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--t-ink-muted); }
+.fpl-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fpl-chip { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border: 1px solid var(--t-border); border-radius: 16px; background: var(--t-surface); color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fpl-chip:hover { border-color: var(--t-accent); }
+.fpl-chip.is-on { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-on-btn); }
+.fpl-clear { align-self: flex-start; padding: 0; border: none; background: none; color: var(--t-accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+/* --- Cards ------------------------------------------------------------------ */
+.fpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.fpl-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--t-border);
+  border-radius: var(--t-r-card);
+  background: var(--t-surface);
+  color: var(--t-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.fpl-card:hover { border-color: var(--t-accent); box-shadow: var(--t-shadow-lift); transform: translateY(-1px); }
+.fpl-card:focus-visible { outline: 2px solid var(--t-accent); outline-offset: 2px; }
+
+.fpl-cover { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; background: linear-gradient(135deg, var(--t-tint), var(--t-band-odd)); color: var(--t-accent); overflow: hidden; }
+.fpl-cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* No cover image: the plan's first four videos, two by two. */
+.fpl-collage { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+.fpl-collage img { width: 100%; height: 100%; object-fit: cover; display: block; min-height: 0; }
+.fpl-owned { position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: var(--t-surface); color: var(--t-success); font-size: 12px; font-weight: 700; box-shadow: var(--t-shadow-seg); }
+
+.fpl-card-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; min-width: 0; flex: 1; }
+.fpl-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--t-accent); }
+.fpl-name { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.fpl-summary { font-size: 14px; line-height: 1.45; color: var(--t-ink-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+.fpl-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--t-ink); }
+.fpl-stats > span { display: inline-flex; align-items: center; gap: 5px; }
+.fpl-stats svg { color: var(--t-ink-faint); }
+.fpl-credit { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 8px; font-size: 12px; color: var(--t-ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fpl-credit svg { flex-shrink: 0; color: #FF0033; }
+
+/* --- List view --------------------------------------------------------------- */
+.fpl-list { display: flex; flex-direction: column; gap: 10px; }
+.fpl-row { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 10px 12px 10px 10px; border: 1px solid var(--t-border); border-radius: 16px; background: var(--t-surface); color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s; }
+.fpl-row:hover { border-color: var(--t-accent); }
+.fpl-cover--row { width: 120px; flex-shrink: 0; border-radius: 10px; }
+.fpl-row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fpl-row .fpl-name { font-size: 16px; }
+.fpl-row .fpl-stats { margin-top: 2px; }
+.fpl-row-owned { display: inline-flex; align-items: center; gap: 4px; color: var(--t-success); font-size: 12px; font-weight: 700; }
+.fpl-row-chevron { flex-shrink: 0; color: var(--t-ink-faint); }
+
+/* --- Loading, offline, nothing found ----------------------------------------- */
+.fpl-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; text-align: center; color: var(--t-ink-muted); font-size: 14px; }
+.fpl-state strong { color: var(--t-ink); font-size: 16px; }
+.fpl-state .md-btn { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.fpl-spin { animation: fpl-spin 1s linear infinite; }
+@keyframes fpl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fpl-spin { animation: none; } }
+
+/* --- One plan --------------------------------------------------------------- */
+.fpl-head { align-items: center; }
+.fpl-back { width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0; border: none; border-radius: 12px; background: var(--t-tint); color: var(--t-ink); cursor: pointer; }
+.fpl-back:hover { filter: brightness(0.97); }
+
+.fpl-intro { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+.fpl-lede { margin: 0; font-size: 17px; line-height: 1.5; }
+.fpl-intro .fpl-stats { font-size: 14px; }
+.fpl-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.fpl-tags span { padding: 3px 9px; border-radius: var(--t-r-tag); background: var(--t-tag-type-bg); color: var(--t-tag-type-ink); font-size: 12px; font-weight: 700; }
+.fpl-desc { margin: 0; font-size: 14px; line-height: 1.55; color: var(--t-ink-muted); }
+.fpl-credits { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 14px; }
+.fpl-credits svg { flex-shrink: 0; margin-top: 2px; color: #FF0033; }
+.fpl-credits a { color: var(--t-accent); font-weight: 600; text-decoration: none; }
+.fpl-credits a:hover { text-decoration: underline; }
+.fpl-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--t-subtle); border: 1px solid var(--t-border); font-size: 13px; line-height: 1.5; color: var(--t-ink-muted); }
+
+.fpl-days-title { margin: 6px 0 0; font-size: 16px; font-weight: 700; }
+.fpl-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.fpl-day { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--t-border); border-radius: 14px; background: var(--t-surface); min-width: 0; }
+.fpl-day-head { display: flex; align-items: baseline; gap: 8px; }
+.fpl-day-n { font-size: 13px; font-weight: 700; }
+.fpl-day-len { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--t-ink-muted); }
+.fpl-videos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fpl-videos li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fpl-thumb { width: 72px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 7px; overflow: hidden; background: var(--t-tint); color: var(--t-ink-faint); }
+.fpl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fpl-video-title { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fpl-video-len { flex-shrink: 0; font-size: 12px; color: var(--t-ink-muted); font-variant-numeric: tabular-nums; }
+.fpl-note-day { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px dashed var(--t-border-dashed); border-radius: 10px; font-size: 14px; font-weight: 600; }
+.fpl-note-day svg { color: var(--t-accent); flex-shrink: 0; }
+
+.fpl-foot { align-items: center; flex-wrap: wrap; }
+.fpl-foot .md-btn { display: inline-flex; align-items: center; gap: 6px; }
+.fpl-added { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--t-success); font-size: 14px; font-weight: 700; }
+.fpl-added.is-quiet { color: var(--t-ink-muted); font-weight: 600; }
+.fpl-error { margin-right: auto; color: var(--t-danger); font-size: 14px; font-weight: 600; }
+
+@media (max-width: 600px) {
+  /* A phone: two compact cards a row; the summary and credits wait for the preview. */
+  .fpl-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fpl-card-body { padding: 10px 12px 12px; gap: 4px; }
+  .fpl-card .fpl-summary, .fpl-card .fpl-credit { display: none; }
+  .fpl-card .fpl-name { font-size: 15px; }
+  .fpl-card .fpl-stats { gap: 3px 10px; font-size: 12px; }
+  .fpl-owned span { display: none; }
+  .fpl-owned { padding: 4px; }
+  .fpl-filter-label { display: none; }
+  .fpl-filter-btn { padding: 0 12px; }
+  .fpl-cover--row { width: 88px; }
+  .fpl-row { gap: 10px; }
+  .fpl-row .fpl-name { font-size: 15px; }
+  .fpl-row .fpl-stats { font-size: 12px; gap: 3px 10px; }
+  .fpl-days { grid-template-columns: 1fr; }
+  .fpl-lede { font-size: 16px; }
+}
+
+/* --- The strip on the Plans page ---------------------------------------------
+   A section like Home's ("Upcoming", "Recently added"): a heading with a link,
+   and the cards straight on the page, no box around them. */
+.fps { margin-top: 28px; }
+.fps-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.fps-head .rx-section-title { flex: 1; margin: 0; }
+.fps-close { align-self: center; width: 30px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; margin: -4px -6px -4px 0; border: none; border-radius: 9px; background: none; color: var(--t-ink-muted); cursor: pointer; }
+.fps-close:hover { background: var(--t-tint); color: var(--t-ink); }
+
+.fps-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.fps-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0; border: none; background: none; color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; }
+.fps-cover { border-radius: 16px; transition: transform 0.2s, box-shadow 0.2s; }
+.fps-card:hover .fps-cover { transform: translateY(-2px); box-shadow: var(--t-shadow-lift); }
+.fps-card:focus-visible { outline: none; }
+.fps-card:focus-visible .fps-cover { outline: 2px solid var(--t-accent); outline-offset: 2px; }
+.fps-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0 2px; }
+.fps-name { font-size: 15px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fps-card:hover .fps-name { color: var(--t-accent); }
+.fps-sum { font-size: 13px; line-height: 1.4; color: var(--t-ink-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fps-body .fpl-stats { font-size: 12px; gap: 2px 10px; margin-top: 2px; }
+
+@media (max-width: 899px) {
+  /* A sideways row running to the screen's edges, two and a bit cards in view
+     so it's clear there's more. */
+  .fps-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -32px; padding: 0 32px 2px; scroll-padding: 0 32px; }
+  .fps-row::-webkit-scrollbar { display: none; }
+  .fps-card { flex: 0 0 min(230px, 64vw); scroll-snap-align: start; }
+}
+@media (max-width: 767px) {
+  .fps-row { margin: 0 -16px; padding: 0 16px 2px; scroll-padding: 0 16px; }
+  .fps-sum { display: none; }
+}
+
+/* The way back, inside the library, after the strip was closed. */
+.fpl-restore { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed var(--t-border-dashed); border-radius: 12px; font-size: 13.5px; color: var(--t-ink-muted); }
+.fpl-restore span { flex: 1; min-width: 160px; }
+.fpl-restore button { padding: 7px 12px; border: none; border-radius: 10px; background: var(--t-tint); color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.fpl-restore button:hover { background: var(--t-accent); color: #fff; }

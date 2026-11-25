@@ -13,6 +13,7 @@ import ScanProgress from './components/ScanProgress';
 import AppShell from './components/AppShell';
 import ProfileGate from './components/profiles/ProfileGate';
 import TvRouteSync from './components/TvRouteSync';
+import DesktopLinkSync from './components/DesktopLinkSync';
 import { isTv } from './lib/tv';
 import './styles/tokens.css';
 import './styles/shell.css';
@@ -59,6 +60,8 @@ function App() {
             TV has no folder settings, so it doesn't report them either. */}
         {!isTv && <ScanProgress />}
         {isTv && <TvRouteSync />}
+        {/* Links from the website ("Add to Home Workout Hero"). */}
+        {!isTv && <DesktopLinkSync />}
       </AppShell>
     </ProfileGate>
   );

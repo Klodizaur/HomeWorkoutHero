@@ -72,7 +72,10 @@
   .lib-setup > .rx-btn, .lib-setup-btns { width: 100%; }
   .lib-setup-btns .rx-btn { flex: 1; }
   .lib-rescan span { display: none; }
-  .lib-rescan { width: 44px; padding: 0; justify-content: center; }
+  /* Icon only: a square that lines up with the title. Doubled class so it
+     beats .rx-btn's own padding and height. */
+  .rx-btn.lib-rescan { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 14px; }
+  .lib-rescan svg { width: 18px; height: 18px; }
 }
 
 /* --- Sticky toolbar ---------------------------------------------------------
@@ -1002,6 +1005,23 @@
 
   .rx-seg button { padding: 6px 8px; font-size: 13px; }
 
+  /* The toolbar's sort is icon-only on a phone, or the Grid/List switch runs
+     off the edge (and a long sort like "Recently added" makes it worse). The
+     phone's own picker shows the choices with the current one ticked; a dot
+     says when it isn't the default A → Z. */
+  .lib-toolbar-row .lib-sort { padding: 0 8px 0 10px; gap: 4px; }
+  .lib-toolbar-row .lib-sort-label { display: none; }
+  .lib-toolbar-row .lib-sort.is-changed::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--t-accent);
+  }
+
   .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 
   .lib-video-row-thumb { width: 132px; }
@@ -1074,4 +1094,9 @@
 .lib-grid--pinned .lib-folder-name { font-size: 16px; }
 @media (max-width: 767px) {
   .lib-grid--pinned { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+}
+
+/* The narrowest phones: let the toolbar wrap rather than cut its last control off. */
+@media (max-width: 359px) {
+  .lib-toolbar-row { flex-wrap: wrap; overflow: visible; }
 }

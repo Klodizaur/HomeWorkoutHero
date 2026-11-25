@@ -48,11 +48,13 @@ export function SortPill<T extends string>({ value, onChange, options }: { value
   const { t } = useTranslation();
   const current = options.find(o => o.value === value)?.label ?? '';
   return (
-    <div className="lib-sort">
+    // `is-changed` marks a sort other than the first (default) one: the phone
+    // toolbar shows the pill as an icon only, and the dot is how it says so.
+    <div className={`lib-sort${options.length > 0 && value !== options[0].value ? ' is-changed' : ''}`} title={current}>
       <ArrowUpDown size={15} />
-      <span>{current}</span>
+      <span className="lib-sort-label">{current}</span>
       <ChevronDown size={14} className="lib-sort-caret" />
-      <select value={value} onChange={e => onChange(e.target.value as T)} aria-label={t('library.sort')}>
+      <select value={value} onChange={e => onChange(e.target.value as T)} aria-label={`${t('library.sort')}: ${current}`}>
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </div>

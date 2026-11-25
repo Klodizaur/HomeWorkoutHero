@@ -15,6 +15,7 @@ import externalRoutes from './routes/external.js';
 import aiRoutes from './routes/ai.js';
 import profilesRoutes from './routes/profiles.js';
 import settingsRoutes from './routes/settings.js';
+import freePlanRoutes from './routes/freePlans.js';
 import { startBackupSchedule } from './profileBackup.js';
 import {
   currentProfileId, getProfileSetting, isLocalRequest, isProfileSetting, PROFILE_VIDEOS, requireProfile, setProfileSetting,
@@ -440,6 +441,7 @@ fastify.register(externalRoutes, { prefix: '/api/external' });
 fastify.register(aiRoutes, { prefix: '/api/ai' });
 fastify.register(profilesRoutes, { prefix: '/api/profiles' });
 fastify.register(settingsRoutes, { prefix: '/api/settings' });
+fastify.register(freePlanRoutes, { prefix: '/api/free-plans' });
 
 // Exposed so the UI shows the running version automatically.
 /**

@@ -16,14 +16,19 @@
  *                    file a personal backup as well as something to share.
  *
  * Nothing here ever overwrites: an import only ever creates a new plan, and only
- * ever inserts videos it could not find. An existing video row — and in
- * particular the tagging on it — is reused as-is and never written to.
+ * ever inserts videos it could not find. An existing video row is reused, and
+ * its tags are only ever added to: tags the plan's copy has and it lacks join
+ * it, and nothing it already has is changed or removed. Custom tags travel too:
+ * any the importer hasn't got are added to their tag list, so they show.
  */
-import db from './db.js';
+import fs from 'fs';
+import path from 'path';
+import db, { DATA_DIR } from './db.js';
 import { PROFILE_VIDEOS } from './profiles.js';
 import { nanoid } from 'nanoid';
 import { parseMinutes } from './minutes.js';
 import { parsePlaceholderKind } from './placeholderKind.js';
+import { addCustomTag, isKnownTag, TagKind, VALID_INTENSITIES, VALID_LEVELS } from './tags.js';
 
 export const PLAN_EXPORT_FORMAT = 'homeworkouthero.plan';
 /** Every format a plan file may carry: plans exported before the app was renamed
@@ -54,6 +59,8 @@ export interface ExportedVideo {
   trainingType?: string[];
   bodyParts?: string[];
   intensity?: string | null;
+  /** beginner / intermediate / advanced / all. Absent in older files. */
+  level?: string | null;
 }
 
 export interface ExportedWorkout {
@@ -75,7 +82,80 @@ export interface ExportedPlan {
   /** JSON array of 0/1, or null to follow the global pattern. */
   workoutPattern: number[] | null;
   backgroundBlur: number;
+  /** The plan's cover picture, carried in the file so it shows wherever the plan goes. */
+  cover?: ExportedCover;
   workouts: ExportedWorkout[];
+}
+
+export interface ExportedCover {
+  type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  /** The image itself, base64. */
+  data: string;
+}
+
+/** Biggest cover a file carries: a resized upload is far below this. */
+export const MAX_COVER_BYTES = 4 * 1024 * 1024;
+const COVER_TYPES: Record<string, ExportedCover['type']> = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+};
+const COVER_EXT: Record<ExportedCover['type'], string> = {
+  'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif',
+};
+
+/**
+ * Read a plan's cover for the file: an uploaded picture or a video's thumbnail,
+ * both files in the data folder. Null when there's none, it's gone, or it's too
+ * big to carry (the plan still exports, just without its picture).
+ */
+function readCover(backgroundImage: string | null): ExportedCover | undefined {
+  if (!backgroundImage) return undefined;
+  const match = /^\/(plan-backgrounds|thumbnails)\/([^/]+)$/.exec(backgroundImage);
+  if (!match) return undefined;
+  const file = path.join(DATA_DIR, match[1], path.basename(match[2]));
+  const type = COVER_TYPES[path.extname(file).toLowerCase()];
+  if (!type) return undefined;
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_COVER_BYTES) return undefined;
+    const bytes = fs.readFileSync(file);
+    // Say what it really is: YouTube thumbnails, for one, are WebP saved as .jpg.
+    return { type: sniffImage(bytes) ?? type, data: bytes.toString('base64') };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The picture type its first bytes say it is, whatever the file claims. */
+function sniffImage(bytes: Buffer): ExportedCover['type'] | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 6 && /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6))) return 'image/gif';
+  return null;
+}
+
+/**
+ * Save a cover from a file as this plan's own picture. Returns its address, or
+ * null when the data isn't really a picture or is too big: the plan still
+ * imports, with no cover.
+ */
+function saveCover(cover: unknown): string | null {
+  if (!cover || typeof cover !== 'object') return null;
+  const data = (cover as { data?: unknown }).data;
+  if (typeof data !== 'string' || data.length > Math.ceil(MAX_COVER_BYTES / 3) * 4 + 4) return null;
+  const bytes = Buffer.from(data, 'base64');
+  if (bytes.length === 0 || bytes.length > MAX_COVER_BYTES) return null;
+  const type = sniffImage(bytes);
+  if (!type) return null;
+  const dir = path.join(DATA_DIR, 'plan-backgrounds');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `${nanoid()}${COVER_EXT[type]}`;
+    fs.writeFileSync(path.join(dir, name), bytes);
+    return `/plan-backgrounds/${name}`;
+  } catch {
+    return null;
+  }
 }
 
 export interface PlanExportFile {
@@ -108,6 +188,7 @@ function toExportedVideo(row: any): ExportedVideo {
     trainingType: parseJsonArray(row.training_type),
     bodyParts: parseJsonArray(row.body_parts),
     intensity: row.intensity ?? null,
+    ...(row.level ? { level: row.level } : {}),
   };
   if ((row.source || 'local') === 'local') {
     return { source: 'local', relativePath: row.relative_path || '', ...shared };
@@ -158,6 +239,7 @@ export function exportPlans(profileId: string, planIds: string[] | null, appVers
         description: plan.description ?? null,
         workoutPattern: plan.workout_pattern ? JSON.parse(plan.workout_pattern) : null,
         backgroundBlur: plan.background_blur ?? 0,
+        ...(() => { const cover = readCover(plan.background_image ?? null); return cover ? { cover } : {}; })(),
         workouts: workouts.map(w => ({
           name: w.name,
           sequenceOrder: w.sequence_order,
@@ -338,6 +420,51 @@ export function analyzeImport(profileId: string, file: PlanExportFile): PlanImpo
   });
 }
 
+/** New custom tags one file may add, so a malformed or hostile file can't flood the tag list. */
+const MAX_NEW_TAGS_PER_IMPORT = 60;
+
+/**
+ * Turns a file's tag values into ones this app knows: built-in and existing
+ * tags as they are (matched without regard to case, so "dance" is "Dance"),
+ * unknown ones added as custom tags. Values that can't be tags are dropped.
+ */
+function tagNormaliser() {
+  let added = 0;
+  return (kind: TagKind, values: unknown): string[] => {
+    if (!Array.isArray(values)) return [];
+    const out: string[] = [];
+    for (const raw of values) {
+      if (typeof raw !== 'string' || !raw.trim()) continue;
+      const clean = raw.replace(/\s+/g, ' ').trim();
+      let value: string | null = null;
+      if (isKnownTag(kind, raw)) value = raw;
+      else if (added < MAX_NEW_TAGS_PER_IMPORT) {
+        try {
+          // addCustomTag answers with an existing tag when only case or spacing
+          // differs; only a value it stored as-is is a new tag.
+          const existed = isKnownTag(kind, clean);
+          value = addCustomTag(kind, clean);
+          if (!existed && value === clean) added++;
+        } catch { /* too long or otherwise not a tag: leave it out */ }
+      }
+      if (value && !out.includes(value)) out.push(value);
+    }
+    return out;
+  };
+}
+
+const oneOf = (allowed: readonly string[], value: unknown): string | null =>
+  typeof value === 'string' && allowed.includes(value) ? value : null;
+
+const parseList = (raw: unknown): string[] => {
+  try {
+    const parsed = JSON.parse(typeof raw === 'string' && raw ? raw : '[]');
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
 /**
  * Create the plans. Additive throughout: new plan rows, new workout rows, and
  * new video rows only for external references nothing already covers. No
@@ -351,14 +478,44 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
   const insertVideo = db.prepare(`
     INSERT INTO videos
       (id, filename, filepath, relative_path, duration_seconds, description,
-       equipment, training_type, body_parts, intensity,
+       equipment, training_type, body_parts, intensity, level,
        source, external_id, external_url, external_playlist_id, external_playlist_title)
-    VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
+  // A video the importer already has keeps what it has; the plan only fills gaps.
+  const readTags = db.prepare('SELECT equipment, training_type, body_parts, intensity, level FROM videos WHERE id = ?');
+  const writeTags = db.prepare('UPDATE videos SET equipment = ?, training_type = ?, body_parts = ?, intensity = ?, level = ? WHERE id = ?');
+  const normalise = tagNormaliser();
+  const tagsOf = (ref: ExportedVideo) => ({
+    equipment: normalise('equipment', ref.equipment),
+    trainingType: normalise('training_type', ref.trainingType),
+    bodyParts: normalise('body_part', ref.bodyParts),
+    intensity: oneOf(VALID_INTENSITIES, ref.intensity),
+    level: oneOf(VALID_LEVELS, ref.level),
+  });
+  const addMissingTags = (videoId: string, ref: ExportedVideo) => {
+    const row = readTags.get(videoId) as { equipment: string | null; training_type: string | null; body_parts: string | null; intensity: string | null; level: string | null } | undefined;
+    if (!row) return;
+    const theirs = tagsOf(ref);
+    const merge = (mine: string[], extra: string[]) => [...mine, ...extra.filter(v => !mine.includes(v))];
+    const mine = { equipment: parseList(row.equipment), trainingType: parseList(row.training_type), bodyParts: parseList(row.body_parts) };
+    const next = {
+      equipment: merge(mine.equipment, theirs.equipment),
+      trainingType: merge(mine.trainingType, theirs.trainingType),
+      bodyParts: merge(mine.bodyParts, theirs.bodyParts),
+      intensity: row.intensity || theirs.intensity || null,
+      level: row.level || theirs.level || null,
+    };
+    const changed = next.equipment.length !== mine.equipment.length || next.trainingType.length !== mine.trainingType.length
+      || next.bodyParts.length !== mine.bodyParts.length || next.intensity !== (row.intensity || null) || next.level !== (row.level || null);
+    if (changed) {
+      writeTags.run(JSON.stringify(next.equipment), JSON.stringify(next.trainingType), JSON.stringify(next.bodyParts), next.intensity, next.level, videoId);
+    }
+  };
   const insertPlan = db.prepare(`
     INSERT INTO workout_plans
-      (id, profile_id, name, is_active, start_date, category, description, background_blur, workout_pattern)
-    VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)
+      (id, profile_id, name, is_active, start_date, category, description, background_blur, workout_pattern, background_image)
+    VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
   `);
   // An imported YouTube video joins the importer's library.
   const addToLibrary = db.prepare(
@@ -384,7 +541,9 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
         plan.category ?? null,
         plan.description ?? null,
         plan.backgroundBlur ?? 0,
-        Array.isArray(plan.workoutPattern) ? JSON.stringify(plan.workoutPattern) : null
+        Array.isArray(plan.workoutPattern) ? JSON.stringify(plan.workoutPattern) : null,
+        // The picture the plan was exported with, saved as this copy's own cover.
+        saveCover(plan.cover)
       );
 
       plan.workouts.forEach((workout, index) => {
@@ -393,21 +552,24 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
           const resolved = resolveVideo(profileId, ref);
           if (resolved.existingId) {
             ids.push(resolved.existingId);
+            addMissingTags(resolved.existingId, ref);
             if ((ref.source || 'local') !== 'local') addToLibrary.run(profileId, resolved.existingId);
             continue;
           }
           if (!resolved.creatable) continue; // a local file this machine hasn't got
 
           const videoId = nanoid();
+          const tags = tagsOf(ref);
           insertVideo.run(
             videoId,
             ref.title,
             ref.durationSeconds ?? null,
             ref.description ?? null,
-            JSON.stringify(ref.equipment || []),
-            JSON.stringify(ref.trainingType || []),
-            JSON.stringify(ref.bodyParts || []),
-            ref.intensity ?? null,
+            JSON.stringify(tags.equipment),
+            JSON.stringify(tags.trainingType),
+            JSON.stringify(tags.bodyParts),
+            tags.intensity,
+            tags.level,
             ref.source,
             ref.externalId ?? null,
             ref.externalUrl ?? null,
