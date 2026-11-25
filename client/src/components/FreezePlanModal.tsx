@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, Droplet, Minus, Plus, Snowflake, Thermometer } from 'lucide-react';
+import { CalendarClock, Droplet, Leaf, Minus, Plus, Snowflake, Thermometer } from 'lucide-react';
 import { FREEZE_REASONS, FreezeReason } from '../lib/freeze';
 import { addDays } from './calendar/calendarModel';
 import Modal, { CloseButton } from './modal/Modal';
 
 const MAX_DAYS = 30;
 
-const REASON_ICONS = { unwell: Thermometer, period: Droplet, freeze: Snowflake } as const;
+const REASON_ICONS = { unwell: Thermometer, period: Droplet, freeze: Snowflake, easy: Leaf } as const;
 /** Fixed colours: each reason keeps its meaning in every theme. */
-const REASON_COLORS: Record<FreezeReason, string> = { unwell: '#C2410C', period: '#B3261E', freeze: '#2F6D9A' };
+const REASON_COLORS: Record<FreezeReason, string> = { unwell: '#C2410C', period: '#B3261E', freeze: '#2F6D9A', easy: '#5E8F4E' };
 
 type Props = {
   planName: string;

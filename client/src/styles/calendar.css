@@ -105,6 +105,7 @@
 .cal-dot { width: 7px; height: 7px; border-radius: 4px; }
 .cal-dot--main { background: var(--t-plan-main); }
 .cal-dot--extra { background: var(--t-plan-extra); }
+.cal-dot--break { background: var(--t-easy); }
 .cal-mark--done { color: var(--t-success); }
 .cal-mark--done.is-sel { color: #9BE3B8; }
 .cal-mark--frozen { color: var(--t-freeze); }
@@ -606,3 +607,8 @@
 [data-theme='forest'] .cal-wd-num, [data-theme='pumpkin-patch'] .cal-wd-num { background: var(--t-surface); }
 .cal-wd.is-done .cal-wd-num { background: var(--t-success); color: #fff; }
 .cal-wd.is-today .cal-wd-num { background: var(--t-accent); color: #fff; }
+
+/* Take it easy: the paused plan's days, and the break's own colour. */
+.cal-rest-icon.is-easy, .cal-rest.is-easy, .cal-gc-rest.is-easy, .cal-wd .cal-wd-rest.is-easy { color: var(--t-easy); }
+.cal-mark--easy { color: var(--t-easy); }
+.cal-mark--easy.is-sel { color: #CFE6C4; }

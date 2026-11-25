@@ -141,6 +141,7 @@
 }
 .pl-pill--main { background: var(--t-plan-main); }
 .pl-pill--extra { background: var(--t-plan-extra); }
+.pl-pill--easy { background: var(--t-easy); color: #FFFFFF; display: inline-flex; align-items: center; gap: 4px; }
 .pl-pill--dark { background: var(--t-video-chip); }
 .pl-pill--frozen { background: #FFFFFF; color: var(--t-freeze); }
 

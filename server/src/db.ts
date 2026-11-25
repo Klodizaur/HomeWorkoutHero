@@ -375,6 +375,15 @@ if (!workoutsInfo.some((c: any) => c.name === 'placeholder_kind')) {
   db.exec('ALTER TABLE workouts ADD COLUMN placeholder_kind TEXT');
 }
 
+// Take it easy: a hidden copy of part of a lighter plan, filling a few days
+// while the main plan is paused (is_active = 3). See takeItEasy.ts.
+{
+  const cols = db.pragma("table_info('workout_plans')") as any[];
+  if (!cols.some((c: any) => c.name === 'is_break')) db.exec('ALTER TABLE workout_plans ADD COLUMN is_break INTEGER NOT NULL DEFAULT 0');
+  if (!cols.some((c: any) => c.name === 'break_until')) db.exec('ALTER TABLE workout_plans ADD COLUMN break_until TEXT');
+  if (!cols.some((c: any) => c.name === 'break_source_id')) db.exec('ALTER TABLE workout_plans ADD COLUMN break_source_id TEXT');
+}
+
 const workoutLogInfo = db.pragma("table_info('workout_log')") as any[];
 for (const col of ['training_type', 'body_parts', 'intensity', 'equipment']) {
   if (!workoutLogInfo.some((c: any) => c.name === col)) {

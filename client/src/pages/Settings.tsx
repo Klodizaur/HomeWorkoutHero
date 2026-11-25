@@ -76,10 +76,17 @@ export default function Settings() {
   const [moodTracking, setMoodTracking] = useState<boolean | null>(null);
   // The Free plans strip on the Plans page; closing it there turns this off.
   const [freePlansShown, setFreePlansShown] = useState<boolean | null>(null);
+  // The desktop app's daily reminder (desktop/main.js asks the server what's due).
+  const [reminders, setReminders] = useState<boolean | null>(null);
+  const [reminderTime, setReminderTime] = useState('18:00');
+  const [reminderTested, setReminderTested] = useState(false);
+  const canRemind = Boolean(window.myFitnessPlan?.reminders);
   useEffect(() => {
     fetch('/api/settings').then(r => r.json()).then(d => {
       setMoodTracking(d?.mood_tracking !== false);
       setFreePlansShown(d?.free_plans_hidden !== true);
+      setReminders(d?.reminders !== false);
+      if (typeof d?.reminder_time === 'string') setReminderTime(d.reminder_time);
     }).catch(() => {});
   }, []);
   // When the library folder is scanned without pressing Scan. Saved the moment
@@ -114,6 +121,31 @@ export default function Settings() {
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
+
+  const saveReminder = async (patch: { reminders?: boolean; reminder_time?: string }) => {
+    try {
+      const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+      if (!res.ok) throw new Error('failed');
+      return true;
+    } catch {
+      flash(t('settings.failed_save'));
+      return false;
+    }
+  };
+  const changeReminders = async (on: boolean) => {
+    const prev = reminders;
+    setReminders(on);
+    if (!(await saveReminder({ reminders: on }))) setReminders(prev);
+  };
+  const changeReminderTime = (time: string) => {
+    if (!/^\d{2}:\d{2}$/.test(time)) return;
+    setReminderTime(time);
+    saveReminder({ reminder_time: time });
+  };
+  const testReminder = async () => {
+    await window.myFitnessPlan?.reminders?.test(reminderTime);
+    setReminderTested(true);
+  };
 
   const changeFreePlansShown = async (on: boolean) => {
     const prev = freePlansShown;
@@ -592,6 +624,35 @@ export default function Settings() {
                 </div>
               )}
             </section>
+
+            {canRemind && (
+              <section className="st-card st-remind">
+                <div className="st-remind-top">
+                  <header>
+                    <h2>{t('settings.reminders')}</h2>
+                    <p>{t('settings.reminders_msg')}</p>
+                  </header>
+                  {reminders !== null && (
+                    <div className="rx-seg" role="group" aria-label={t('settings.reminders')}>
+                      <button type="button" className={reminders ? 'is-on' : ''} aria-pressed={reminders} onClick={() => changeReminders(true)}>{t('settings.mood_on')}</button>
+                      <button type="button" className={!reminders ? 'is-on' : ''} aria-pressed={!reminders} onClick={() => changeReminders(false)}>{t('settings.mood_off')}</button>
+                    </div>
+                  )}
+                </div>
+                <div className={`st-remind-more${reminders ? ' is-open' : ''}`} aria-hidden={!reminders}>
+                  <div>
+                    <div className="st-remind-row">
+                      <label className="st-remind-time">
+                        <span>{t('settings.reminder_time')}</span>
+                        <input type="time" value={reminderTime} step={300} tabIndex={reminders ? 0 : -1} onChange={e => changeReminderTime(e.target.value)} />
+                      </label>
+                      <button type="button" className="rx-btn" tabIndex={reminders ? 0 : -1} onClick={testReminder}>{t('settings.reminder_test')}</button>
+                    </div>
+                    <p className="st-remind-note">{t(reminderTested ? 'settings.reminder_tested' : 'settings.reminder_note')}</p>
+                  </div>
+                </div>
+              </section>
+            )}
 
             <CustomTagsSection />
           </div>

@@ -1,10 +1,11 @@
 import { MouseEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronLeft, ChevronRight, Moon, Play, Snowflake } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Leaf, Moon, Play, Snowflake } from 'lucide-react';
 import { useMetaLabels } from '../../lib/labels';
 import { TagRow } from '../library/LibraryCards';
 import { PlanSchedule, ScheduleDay, parseDay, scheduleVideoTags, unionDates, workoutState } from './calendarModel';
 import { NoteBlock } from './NoteDay';
+import { calendarSlotKey } from '../../lib/takeItEasy';
 
 interface Props {
   plans: PlanSchedule[];
@@ -109,13 +110,14 @@ function GridCard({ card, today, dateLabel, dow, part, setPart, onOpen, onDetail
 
   if (card.kind !== 'workout') {
     const frozen = card.kind === 'frozen';
+    const easy = card.day.frozen === 'easy';
     return (
       <div className={`cal-gc is-rest${isToday ? ' is-today' : ''}`} onClick={onDetails}>
         <div className="cal-gc-body">
           {head}
-          <div className={`cal-gc-rest${frozen ? ' is-frozen' : ''}`}>
-            {frozen ? <Snowflake size={24} /> : <Moon size={24} />}
-            {t(frozen ? 'calendar.frozen' : 'calendar.rest_day')}
+          <div className={`cal-gc-rest${easy ? ' is-easy' : frozen ? ' is-frozen' : ''}`}>
+            {easy ? <Leaf size={24} /> : frozen ? <Snowflake size={24} /> : <Moon size={24} />}
+            {t(easy ? 'easy.frozen_day' : frozen ? 'calendar.frozen' : 'calendar.rest_day')}
           </div>
         </div>
       </div>
@@ -155,7 +157,7 @@ function GridCard({ card, today, dateLabel, dow, part, setPart, onOpen, onDetail
           <span className={`cal-gc-dow${isToday ? ' is-today' : ''}`}>{(isToday ? t('calendar.today') : dow).toUpperCase()}</span>
           <span className="cal-gc-date">{dateLabel}</span>
           <span className="cal-gc-spacer" />
-          <span className={`rx-badge rx-badge--${card.plan.slot}`}>{t(card.plan.slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>
+          <span className={`rx-badge rx-badge--${card.plan.slot}`}>{t(calendarSlotKey(card.plan.slot))}</span>
         </div>
         <div className="cal-gc-title">{s.titles[index] || s.workout.name}</div>
         <TagRow tags={tags} rows={2} />

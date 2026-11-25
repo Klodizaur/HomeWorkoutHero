@@ -41,7 +41,8 @@ export interface ScheduleDay {
 
 /** One active plan's schedule. Two plans can be active at once (main + extra). */
 export interface PlanSchedule {
-  slot: 'main' | 'extra';
+  /** 'break' is a Take it easy stretch (see lib/takeItEasy.ts). */
+  slot: 'main' | 'extra' | 'break';
   planId: string;
   planName: string;
   startDate: string;

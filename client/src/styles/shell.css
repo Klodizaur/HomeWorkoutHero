@@ -334,6 +334,7 @@
 
 .rx-badge--main { background: var(--t-plan-main); }
 .rx-badge--extra { background: var(--t-plan-extra); }
+.rx-badge--break { background: var(--t-easy); }
 
 /* --- Duration badge: always bottom-right of a thumbnail --------------------- */
 .rx-thumb { position: relative; display: block; }

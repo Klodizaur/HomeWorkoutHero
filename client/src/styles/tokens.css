@@ -212,6 +212,9 @@
   --t-freeze-bg: #EAF2F8;
   --t-plan-main: #F08A4B;
   --t-plan-extra: #5B8C85;
+  /* Take it easy: a calm sage, apart from both plan colours. */
+  --t-easy: #5E8F4E;
+  --t-easy-bg: #EEF5E9;
   --t-video-chip: rgba(40, 14, 4, 0.78);
 
   /* Tag categories. Their whole job is to tell four kinds of tag apart at a

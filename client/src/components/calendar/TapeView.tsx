@@ -1,6 +1,6 @@
 import { ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Moon, Play, Snowflake, Sun } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Leaf, Moon, Play, Snowflake, Sun } from 'lucide-react';
 import { useMetaLabels } from '../../lib/labels';
 import { useIsMobile } from '../../lib/useIsMobile';
 import { TagRow } from '../library/LibraryCards';
@@ -8,6 +8,7 @@ import {
   PlanSchedule, ScheduleDay, nextWorkoutAfter, parseDay, scheduleVideoTags, unionDates, workoutState,
 } from './calendarModel';
 import { NoteEntry } from './NoteDay';
+import { calendarSlotKey } from '../../lib/takeItEasy';
 
 interface Props {
   plans: PlanSchedule[];
@@ -23,7 +24,7 @@ interface Props {
   onToggleNote?: (workoutId: string) => Promise<unknown> | void;
 }
 
-const planTag = (slot: 'main' | 'extra') => (slot === 'main' ? 'main' : 'extra');
+const planTag = (slot: 'main' | 'extra' | 'break') => slot;
 
 /**
  * The tape: a strip of day pills grouped into week bands, and beneath it the
@@ -70,7 +71,9 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
       const day = days.get(date);
       if (!day) continue;
       if (day.frozen) {
-        marks.push(<Snowflake key={plan.planId} size={12} className={`cal-mark cal-mark--frozen${selected ? ' is-sel' : ''}`} />);
+        marks.push(day.frozen === 'easy'
+          ? <Leaf key={plan.planId} size={12} className={`cal-mark cal-mark--easy${selected ? ' is-sel' : ''}`} />
+          : <Snowflake key={plan.planId} size={12} className={`cal-mark cal-mark--frozen${selected ? ' is-sel' : ''}`} />);
       } else if (day.isWorkoutDay) {
         marks.push(day.workout?.isCompleted
           ? <Check key={plan.planId} size={12} strokeWidth={3} className={`cal-mark cal-mark--done${selected ? ' is-sel' : ''}`} />
@@ -149,6 +152,7 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
                 key={key}
                 plan={plan}
                 frozen={Boolean(day.frozen)}
+                easy={day.frozen === 'easy'}
                 note={next
                   ? t(day.frozen ? 'calendar.workouts_continue' : 'calendar.next_workout', {
                       date: fmt(next, { weekday: 'long', day: 'numeric', month: 'short' }),
@@ -194,25 +198,26 @@ function PlanLine({ plan, suffix }: { plan: PlanSchedule; suffix?: string }) {
   const { t } = useTranslation();
   return (
     <div className="cal-planline">
-      <span className={`rx-badge rx-badge--${planTag(plan.slot)}`}>{t(plan.slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>
+      <span className={`rx-badge rx-badge--${planTag(plan.slot)}`}>{t(calendarSlotKey(plan.slot))}</span>
       <span className="cal-planline-name">{plan.planName}{suffix ? ` · ${suffix}` : ''}</span>
     </div>
   );
 }
 
-function RestEntry({ plan, frozen, note, busy, onUnfreeze }: {
-  plan: PlanSchedule; frozen: boolean; note: string; busy: boolean; onUnfreeze: () => void;
+function RestEntry({ plan, frozen, easy = false, note, busy, onUnfreeze }: {
+  plan: PlanSchedule; frozen: boolean; easy?: boolean; note: string; busy: boolean; onUnfreeze: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="cal-entry cal-entry--rest rx-card">
-      <div className={`cal-rest-icon${frozen ? ' is-frozen' : ''}`}>{frozen ? <Snowflake size={22} /> : <Moon size={22} />}</div>
+      <div className={`cal-rest-icon${easy ? ' is-easy' : frozen ? ' is-frozen' : ''}`}>{easy ? <Leaf size={22} /> : frozen ? <Snowflake size={22} /> : <Moon size={22} />}</div>
       <div className="cal-rest-text">
         <PlanLine plan={plan} />
-        <div className="cal-rest-title">{t(frozen ? 'calendar.frozen' : 'calendar.rest_day')}</div>
+        <div className="cal-rest-title">{t(easy ? 'easy.frozen_day' : frozen ? 'calendar.frozen' : 'calendar.rest_day')}</div>
         {note && <div className="cal-rest-note">{note}</div>}
       </div>
-      {frozen && (
+      {/* A Take it easy day ends from Home's banner, for the whole break at once. */}
+      {frozen && !easy && (
         <button type="button" className="cal-ghost-btn" disabled={busy} onClick={onUnfreeze}>
           {t('calendar.unfreeze_button')}
         </button>

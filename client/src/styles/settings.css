@@ -309,3 +309,19 @@ select.st-input { padding: 0 12px; cursor: pointer; }
 .st-autoscan-text { flex: 1; min-width: 220px; }
 .st-autoscan-text strong { display: block; font-size: 15px; }
 .st-autoscan-text p { margin: 2px 0 0; font-size: 13px; color: var(--t-ink-muted); line-height: 1.4; }
+
+/* Daily reminder: the time row opens smoothly under the On/Off switch. */
+.st-remind { gap: 0; }
+.st-remind-top { display: flex; align-items: center; gap: 16px; }
+.st-remind-top header { flex: 1; min-width: 0; }
+.st-remind-more { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s; }
+.st-remind-more.is-open { grid-template-rows: 1fr; opacity: 1; }
+.st-remind-more > div { overflow: hidden; min-height: 0; }
+.st-remind-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 16px; }
+.st-remind-time { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.st-remind-time input { height: 40px; padding: 0 12px; border: 1px solid var(--t-border); border-radius: 12px; background: var(--t-page); color: var(--t-ink); font: inherit; font-variant-numeric: tabular-nums; color-scheme: light dark; }
+.st-remind-note { margin: 10px 0 0; font-size: 13px; color: var(--t-ink-muted); }
+@media (max-width: 767px) {
+  .st-remind-top { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .st-remind-more { transition: none; } }

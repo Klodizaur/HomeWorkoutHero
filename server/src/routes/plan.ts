@@ -23,6 +23,7 @@ import { appVersion } from '../version.js';
 import { ownsPlan, profileHook, PROFILE_VIDEOS } from '../profiles.js';
 import { copyPlanTo } from '../planCopy.js';
 import { isPlanComplete, startNewRun } from '../planRuns.js';
+import { backfillYoutubeThumbnails } from './external.js';
 
 function isSkip(cell: string): boolean {
   const t = cell.trim();
@@ -453,7 +454,7 @@ export default async function (fastify: FastifyInstance) {
     // Active plans first (main, then extra), then newest uploads. Each plan is
     // enriched with its workout count and the union of equipment tags across its videos.
     const plans = db.prepare(`
-      SELECT * FROM workout_plans WHERE profile_id = ?
+      SELECT * FROM workout_plans WHERE profile_id = ? AND COALESCE(is_break, 0) = 0
       ORDER BY (CASE is_active WHEN ${ACTIVE_MAIN} THEN 0 WHEN ${ACTIVE_EXTRA} THEN 1 ELSE 2 END), uploaded_at DESC
     `).all(request.profileId) as any[];
     const workouts = db.prepare(
@@ -776,6 +777,8 @@ export default async function (fastify: FastifyInstance) {
     }
 
     const { reports, planIds } = importPlans(request.profileId, validated.file);
+    // Plan files carry YouTube IDs, not pictures: fetch the thumbnails now.
+    await backfillYoutubeThumbnails();
     return reply.send({ success: true, reports, planIds });
   });
 }

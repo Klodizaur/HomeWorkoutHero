@@ -385,7 +385,7 @@ export default async function (fastify: FastifyInstance) {
   fastify.get('/plan-progress', async (request, reply) => {
     const profileId = request.profileId;
     const plans = db.prepare(
-      'SELECT id, name, is_active, category FROM workout_plans WHERE profile_id = ? ORDER BY uploaded_at DESC'
+      'SELECT id, name, is_active, category FROM workout_plans WHERE profile_id = ? AND COALESCE(is_break, 0) = 0 ORDER BY uploaded_at DESC'
     ).all(profileId) as any[];
     const workouts = db.prepare(
       'SELECT id, plan_id, video_ids FROM workouts WHERE plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?)'

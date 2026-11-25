@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, RotateCcw, ChevronLeft, ChevronRight, Check, Moon, BookOpen, ExternalLink, X, Clock } from 'lucide-react';
+import { Play, RotateCcw, ChevronLeft, ChevronRight, Check, Moon, BookOpen, ExternalLink, X, Clock, Leaf } from 'lucide-react';
 import { NoteIcon } from '../components/calendar/NoteDay';
 import { togglePlaceholderDone } from '../components/calendar/NoteDay';
 import YouTubeGlyph from '../components/icons/YouTubeGlyph';
@@ -11,7 +11,10 @@ import { timeAgo, useToday } from '../lib/dates';
 import { inLibrary, Video } from '../types/video';
 import { GUIDE_URL } from '../lib/links';
 import { notify } from '../lib/notify';
+import TakeItEasySheet from '../components/TakeItEasySheet';
+import { EasyInfo, endTakeItEasy, Slot, slotLabelKey } from '../lib/takeItEasy';
 import '../styles/dashboard.css';
+import '../styles/take-it-easy.css';
 
 /** How many of the newest videos the "Recently added" strip shows. */
 const RECENT_COUNT = 8;
@@ -50,7 +53,7 @@ interface PlanInfo {
 
 /** One active plan's schedule. Two can run at once: a main plan and an extra. */
 interface PlanSchedule {
-  slot: 'main' | 'extra';
+  slot: Slot;
   planId: string;
   planName: string;
   startDate: string;
@@ -89,10 +92,23 @@ export default function Dashboard() {
     notify(t('dashboard.guide_dismissed'), 'ok');
   };
 
+  // Take it easy: the break running (or coming up), and its sheet.
+  const [easy, setEasy] = useState<EasyInfo | null>(null);
+  const [easyOpen, setEasyOpen] = useState(false);
+  const [easyBusy, setEasyBusy] = useState(false);
   const loadSchedules = () =>
     fetch('/api/schedule')
       .then(res => res.json())
-      .then(data => setPlanSchedules(data.schedules || []));
+      .then(data => {
+        const list: PlanSchedule[] = data.schedules || [];
+        // While a break runs, its day leads: the main plan is paused anyway.
+        const ordered = data.takeItEasy?.day >= 1
+          ? [...list.filter(p => p.slot === 'break'), ...list.filter(p => p.slot !== 'break')]
+          : list;
+        setPlanSchedules(ordered);
+        setEasy(data.takeItEasy ?? null);
+        setPlanIndex(i => (i < ordered.length ? (data.takeItEasy?.day >= 1 ? 0 : i) : 0));
+      });
   useEffect(() => { loadSchedules(); }, []);
 
   // A note day (placeholder) has nothing to play, so it's ticked off right here.
@@ -214,6 +230,29 @@ export default function Dashboard() {
     navigate(`/player/${firstPendingVideo.id}/${todaySchedule.workout.id}`);
   };
 
+  // Take it easy: offered on the main plan's card; a banner while one runs.
+  const mainSchedule = planSchedules.find(p => p.slot === 'main') || null;
+  const extraSchedule = planSchedules.find(p => p.slot === 'extra') || null;
+  const breakToday = planSchedules.find(p => p.slot === 'break')?.schedule.find(d => d.date === today) || null;
+  const easyEntry = !easy && mainSchedule && selectedPlan?.slot === 'main' && planStatus !== 'ended' ? (
+    <button type="button" className="rx-btn tie-entry" onClick={() => setEasyOpen(true)}>
+      <Leaf size={17} />
+      {t('easy.entry')}
+    </button>
+  ) : null;
+  const fmtEasy = (iso: string) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'short' });
+  const finishEasy = async () => {
+    if (!easy) return;
+    const running = easy.day >= 1;
+    setEasyBusy(true);
+    const ok = await endTakeItEasy();
+    setEasyBusy(false);
+    if (!ok) { notify(t('easy.err_generic')); return; }
+    notify(running ? t('easy.ended', { plan: mainSchedule?.planName ?? '' }) : t('easy.cancelled'), 'ok');
+    loadSchedules();
+  };
+
   const dateLine = new Date().toLocaleDateString(i18n.language, {
     weekday: 'long', month: 'long', day: 'numeric',
   });
@@ -264,6 +303,28 @@ export default function Dashboard() {
         </aside>
       )}
 
+      {easy && (
+        <aside className="tie-banner" aria-live="polite">
+          <span className="tie-banner-icon"><Leaf size={20} /></span>
+          <div className="tie-banner-text">
+            <strong>{easy.day >= 1 ? t('easy.banner_now', { day: easy.day, days: easy.days }) : t('easy.banner_soon', { date: fmtEasy(easy.start) })}</strong>
+            <span>
+              {breakToday?.workout
+                ? t('easy.banner_plan', { easy: breakToday.workout.name, plan: mainSchedule?.planName ?? '', date: fmtEasy(easy.resumes) })
+                : t('easy.banner_rest', { plan: mainSchedule?.planName ?? '', date: fmtEasy(easy.resumes) })}
+            </span>
+            <div className="tie-banner-track" aria-hidden="true">
+              {Array.from({ length: easy.days }, (_, i) => (
+                <i key={i} className={i + 1 < easy.day ? 'is-past' : i + 1 === easy.day ? 'is-now' : ''} />
+              ))}
+            </div>
+          </div>
+          <button type="button" className="rx-btn" disabled={easyBusy} onClick={finishEasy}>
+            {easy.day >= 1 ? t('easy.back') : t('easy.back_soon')}
+          </button>
+        </aside>
+      )}
+
       {todaySchedule && !isRestDay && todaySchedule.workout?.placeholder ? (
         /* A note day: the rest-day card with the note as its title, and a
            done button instead of Start, since there's nothing to play. */
@@ -277,8 +338,8 @@ export default function Dashboard() {
           <div className="dash-today-body">
             <div className="dash-today-meta">
               {selectedPlan && (
-                <span className="dash-plan-pill">
-                  {t(selectedPlan.slot === 'extra' ? 'plans.slot_extra' : 'plans.slot_main')}
+                <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                  {t(slotLabelKey(selectedPlan.slot))}
                 </span>
               )}
               <span style={{ fontWeight: 600 }}>{planInfo?.name}</span>
@@ -301,6 +362,7 @@ export default function Dashboard() {
               <button type="button" className="rx-btn" onClick={() => navigate('/calendar')}>
                 {t('dashboard.full_plan')}
               </button>
+              {easyEntry}
             </div>
             {planInfo && (
               <div className="dash-today-progress">
@@ -336,8 +398,8 @@ export default function Dashboard() {
                   MAIN/EXTRA badge the plan cards use — the hero already says
                   which plan it is, so it doesn't need to shout. */}
               {selectedPlan && (
-                <span className="dash-plan-pill">
-                  {t(selectedPlan.slot === 'extra' ? 'plans.slot_extra' : 'plans.slot_main')}
+                <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                  {t(slotLabelKey(selectedPlan.slot))}
                 </span>
               )}
               <span style={{ fontWeight: 600 }}>{planInfo?.name}</span>
@@ -357,6 +419,7 @@ export default function Dashboard() {
               <button type="button" className="rx-btn" onClick={() => navigate('/calendar')}>
                 {t('dashboard.full_plan')}
               </button>
+              {easyEntry}
             </div>
 
             {planInfo && (
@@ -396,8 +459,8 @@ export default function Dashboard() {
           <div className="dash-today-body">
             <div className="dash-today-meta">
               {selectedPlan && (
-                <span className="dash-plan-pill">
-                  {t(selectedPlan.slot === 'extra' ? 'plans.slot_extra' : 'plans.slot_main')}
+                <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                  {t(slotLabelKey(selectedPlan.slot))}
                 </span>
               )}
               <span style={{ fontWeight: 600 }}>{planInfo?.name}</span>
@@ -422,6 +485,7 @@ export default function Dashboard() {
               <button type="button" className="rx-btn" onClick={() => navigate('/calendar')}>
                 {t('dashboard.full_plan')}
               </button>
+              {easyEntry}
             </div>
 
             {planInfo && (
@@ -480,8 +544,8 @@ export default function Dashboard() {
                     <div className="dash-up-main">
                       <div className="dash-up-plan">
                         {selectedPlan && (
-                          <span className="dash-plan-pill">
-                            {t(selectedPlan.slot === 'extra' ? 'plans.slot_extra' : 'plans.slot_main')}
+                          <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                            {t(slotLabelKey(selectedPlan.slot))}
                           </span>
                         )}
                         <span className="dash-up-plan-name">{planInfo?.name}</span>
@@ -590,6 +654,16 @@ export default function Dashboard() {
             ))}
           </div>
         </section>
+      )}
+
+      {easyOpen && mainSchedule && (
+        <TakeItEasySheet
+          mainPlanId={mainSchedule.planId}
+          mainPlanName={mainSchedule.planName}
+          extraPlanName={extraSchedule?.planName ?? null}
+          onClose={() => setEasyOpen(false)}
+          onStarted={loadSchedules}
+        />
       )}
     </div>
   );

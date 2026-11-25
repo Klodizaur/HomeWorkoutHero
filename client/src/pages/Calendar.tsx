@@ -11,6 +11,7 @@ import GridView from '../components/calendar/GridView';
 import DayDetails from '../components/calendar/DayDetails';
 import { PlanSchedule, addDays, unionDates } from '../components/calendar/calendarModel';
 import '../styles/calendar.css';
+import { calendarSlotKey } from '../lib/takeItEasy';
 
 export default function Calendar() {
   const { t } = useTranslation();
@@ -230,7 +231,7 @@ type CalendarViewKey = 'tape' | 'week' | 'grid';
 
 /** A plan filter chip: the plan's cover, its MAIN/EXTRA badge and its name. */
 function PlanChip({ selected, onClick, eyebrow, slot, image, name }: {
-  selected: boolean; onClick: () => void; eyebrow?: string; slot?: 'main' | 'extra'; image?: string | null; name: string;
+  selected: boolean; onClick: () => void; eyebrow?: string; slot?: 'main' | 'extra' | 'break'; image?: string | null; name: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -242,7 +243,7 @@ function PlanChip({ selected, onClick, eyebrow, slot, image, name }: {
       )}
       <span className="cal-chip-text">
         {slot
-          ? <span className={`rx-badge rx-badge--${slot}`}>{t(slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>
+          ? <span className={`rx-badge rx-badge--${slot}`}>{t(calendarSlotKey(slot))}</span>
           : <span className="cal-chip-eyebrow">{eyebrow}</span>}
         <span className="cal-chip-name">{name}</span>
       </span>

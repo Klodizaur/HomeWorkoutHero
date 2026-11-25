@@ -16,6 +16,7 @@ import aiRoutes from './routes/ai.js';
 import profilesRoutes from './routes/profiles.js';
 import settingsRoutes from './routes/settings.js';
 import freePlanRoutes from './routes/freePlans.js';
+import reminderRoutes from './routes/reminders.js';
 import { startBackupSchedule } from './profileBackup.js';
 import {
   currentProfileId, getProfileSetting, isLocalRequest, isProfileSetting, PROFILE_VIDEOS, requireProfile, setProfileSetting,
@@ -26,6 +27,7 @@ import { hlsPlaylist, hlsSegment, progressiveMp4, SEGMENT_SECONDS, segmentCount 
 import type { FfmpegProcess } from './transcode.js';
 import { startVideoProfiler } from './ai/videoProfiler.js';
 import { startAutoScan } from './autoScan.js';
+import { backfillYoutubeThumbnails } from './routes/external.js';
 
 const fastify = Fastify({ logger: true });
 
@@ -442,6 +444,7 @@ fastify.register(aiRoutes, { prefix: '/api/ai' });
 fastify.register(profilesRoutes, { prefix: '/api/profiles' });
 fastify.register(settingsRoutes, { prefix: '/api/settings' });
 fastify.register(freePlanRoutes, { prefix: '/api/free-plans' });
+fastify.register(reminderRoutes, { prefix: '/api/reminders' });
 
 // Exposed so the UI shows the running version automatically.
 /**
@@ -498,6 +501,8 @@ const start = async () => {
     startVideoProfiler();
     // Library scans for profiles that switched on auto-scan in Settings.
     startAutoScan();
+    // YouTube videos that came in through a plan file before thumbnails were fetched for them.
+    void backfillYoutubeThumbnails(0);
     console.log(`Server running on http://localhost:${port}`);
   } catch (err) {
     fastify.log.error(err);

@@ -29,6 +29,8 @@ import CreateSheet from '../components/plans/CreateSheet';
 import ImportMenu from '../components/plans/ImportMenu';
 import FreePlansLibrary from '../components/plans/FreePlansLibrary';
 import FreePlansStrip from '../components/plans/FreePlansStrip';
+import TakeItEasySheet from '../components/TakeItEasySheet';
+import { endTakeItEasy } from '../lib/takeItEasy';
 import '../styles/plans.css';
 import { Video } from '../types/video';
 
@@ -246,6 +248,8 @@ export default function Plans() {
   // show Freeze vs. Unfreeze without computing each plan's full schedule.
   const [freezeStatus, setFreezeStatus] = useState<Record<string, FreezeReason>>({});
   const [freezeModalPlanId, setFreezeModalPlanId] = useState<string | null>(null);
+  // The main plan whose Take it easy sheet is open.
+  const [easyPlanId, setEasyPlanId] = useState<string | null>(null);
   // Export dialog target: a plan id, '*' for the whole-library backup, or null.
   const [exportTarget, setExportTarget] = useState<string | null>(null);
   // Distinct from isImportOpen above, which is the YouTube playlist dialog.
@@ -355,6 +359,15 @@ export default function Plans() {
   const handleUnfreeze = async (planId: string) => {
     setUnfreezingPlanId(planId);
     try {
+      // A Take it easy pause ends for the whole break at once.
+      if (freezeStatus[planId] === 'easy') {
+        if (await endTakeItEasy()) {
+          notify(t('easy.ended', { plan: plans.find(p => p.id === planId)?.name ?? '' }), 'ok');
+          fetchFreezeStatus();
+          fetchProgress();
+        }
+        return;
+      }
       const res = await fetch(`/api/schedule/freeze/${encodeURIComponent(planId)}`, { method: 'DELETE' });
       if (res.ok) fetchFreezeStatus();
     } finally {
@@ -1062,6 +1075,8 @@ export default function Plans() {
               slot={slot}
               category={plan.category ? categoryLabel(plan.category) : null}
               frozen={frozen}
+              easy={freezeStatus[plan.id] === 'easy'}
+              onTakeItEasy={slot === 'main' && !frozen && !isTv && (doneByPlan[plan.id] || 0) < cardData(plan).workoutCount ? () => setEasyPlanId(plan.id) : undefined}
               status={
                 frozen
                   ? t('plans.status_paused')
@@ -1353,6 +1368,16 @@ export default function Plans() {
             setStatus(t('transfer.imported', { names: names.join(', ') }));
             fetchPlans();
           }}
+        />
+      )}
+
+      {easyPlanId && (
+        <TakeItEasySheet
+          mainPlanId={easyPlanId}
+          mainPlanName={plans.find(p => p.id === easyPlanId)?.name ?? ''}
+          extraPlanName={activePlans.find(p => slotOf(p) === 'extra')?.name ?? null}
+          onClose={() => setEasyPlanId(null)}
+          onStarted={() => { fetchFreezeStatus(); fetchProgress(); fetchPlans(); }}
         />
       )}
 

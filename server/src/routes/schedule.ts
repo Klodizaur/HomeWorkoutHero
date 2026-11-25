@@ -2,13 +2,14 @@ import { FastifyInstance } from 'fastify';
 import db from '../db.js';
 import { getProfileSetting, ownsPlan, ownsWorkout, profileHook, PROFILE_VIDEOS } from '../profiles.js';
 import { isPlanComplete } from '../planRuns.js';
+import { EasyError, easyInfo, endTakeItEasy, expireBreaks, startTakeItEasy } from '../takeItEasy.js';
 
 // Active plans occupy one of two slots: the main plan (is_active = 1) and an
 // optional second plan (is_active = 2) that runs alongside it. Both are
 // scheduled independently from their own start date, over the same
 // workout/rest pattern.
-type Slot = 'main' | 'extra';
-const SLOT_BY_FLAG: Record<number, Slot> = { 1: 'main', 2: 'extra' };
+type Slot = 'main' | 'extra' | 'break';
+const SLOT_BY_FLAG: Record<number, Slot> = { 1: 'main', 2: 'extra', 3: 'break' };
 
 function parseTags(raw: string | null): string[] {
   try {
@@ -39,8 +40,9 @@ function parseTags(raw: string | null): string[] {
  * un-mark now, and no reason to skip recording this one.
  */
 async function syncPlanCompletion(planId: string, completedDate: string): Promise<void> {
-  const plan = db.prepare('SELECT id, profile_id, name, start_date FROM workout_plans WHERE id = ?').get(planId) as any;
-  if (!plan) return;
+  const plan = db.prepare('SELECT id, profile_id, name, start_date, is_break FROM workout_plans WHERE id = ?').get(planId) as any;
+  // A Take it easy copy is a few borrowed days, not a plan you finish.
+  if (!plan || plan.is_break) return;
 
   const { complete, workoutCount } = isPlanComplete(planId);
   const runStart = (db.prepare(`
@@ -126,11 +128,13 @@ export default async function (fastify: FastifyInstance) {
     };
 
     // Active plans, main slot first.
+    // A Take it easy break shows as a third slot until its last day has passed.
+    expireBreaks(profileId, todayLocal());
     const activePlans = db.prepare(
-      'SELECT id, name, start_date, is_active, workout_pattern, background_image, category FROM workout_plans WHERE is_active IN (1, 2) AND profile_id = ? ORDER BY is_active ASC'
+      'SELECT id, name, start_date, is_active, workout_pattern, background_image, category FROM workout_plans WHERE is_active IN (1, 2, 3) AND profile_id = ? ORDER BY is_active ASC'
     ).all(profileId) as any[];
     if (!activePlans.length) {
-      return reply.send({ schedule: [], schedules: [], pattern: globalPattern });
+      return reply.send({ schedule: [], schedules: [], pattern: globalPattern, takeItEasy: null });
     }
 
     const allVideos = db.prepare(`SELECT id, filename, relative_path, thumbnail_path, description, equipment, training_type, body_parts, intensity, source, external_id, duration_seconds FROM ${PROFILE_VIDEOS} AS videos`).all(profileId) as any[];
@@ -286,7 +290,39 @@ export default async function (fastify: FastifyInstance) {
       schedule: main.schedule,
       startDate: main.startDate,
       planName: main.planName,
+      // The Take it easy stretch running or coming up on the main plan, if any.
+      takeItEasy: easyInfo(profileId, todayLocal()),
     });
+  });
+
+  // Take it easy: pause the plan for a few days and fill them from a lighter
+  // one (or just rest). See takeItEasy.ts.
+  fastify.post('/take-it-easy', async (request, reply) => {
+    const body = (request.body || {}) as { days?: number; planId?: string | null; startDate?: string; pauseExtra?: boolean };
+    let profileRhythm = [1, 1, 1, 0];
+    try {
+      const raw = JSON.parse(getProfileSetting(request.profileId, 'workout_pattern') || 'null');
+      if (Array.isArray(raw) && raw.some(Boolean)) profileRhythm = raw.map((v: unknown) => (v ? 1 : 0));
+    } catch { /* default */ }
+    try {
+      const result = startTakeItEasy({
+        profileId: request.profileId,
+        today: todayLocal(),
+        startDate: body.startDate,
+        days: Number(body.days),
+        planId: typeof body.planId === 'string' && body.planId ? body.planId : null,
+        pauseExtra: Boolean(body.pauseExtra),
+        profileRhythm,
+      });
+      return reply.send({ success: true, ...result });
+    } catch (err) {
+      if (err instanceof EasyError) return reply.code(err.status).send({ error: err.code, code: err.code });
+      throw err;
+    }
+  });
+
+  fastify.post('/take-it-easy/end', async (request, reply) => {
+    return reply.send(endTakeItEasy(request.profileId, todayLocal()));
   });
 
   fastify.post('/toggle-done', async (request, reply) => {

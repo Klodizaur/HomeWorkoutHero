@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, Folder, Heart, HardDriveUpload, Image as ImageIcon, MoreHorizontal, Pencil, Play, Plus, Snowflake, Trash2, WifiOff, X } from 'lucide-react';
+import { Eye, Folder, Heart, HardDriveUpload, Image as ImageIcon, Leaf, MoreHorizontal, Pencil, Play, Plus, Snowflake, Trash2, WifiOff, X } from 'lucide-react';
 import { isTv } from '../../lib/tv';
 import { CompletedBadge } from '../library/LibraryCards';
 
@@ -136,6 +136,10 @@ export interface ActivePlanCardProps {
   slot: 'main' | 'extra';
   category: string | null;
   frozen: boolean;
+  /** Paused by Take it easy rather than frozen by hand. */
+  easy?: boolean;
+  /** Offered on the main plan: a few lighter days (TakeItEasySheet). */
+  onTakeItEasy?: () => void;
   status: string;
   done: number;
   freezeBusy: boolean;
@@ -173,12 +177,17 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
             {t(props.slot === 'extra' ? 'plans.slot_extra' : 'plans.slot_main')}
           </span>
           {props.category && <span className="pl-pill pl-pill--dark">{props.category}</span>}
-          {frozen && (
+          {frozen && (props.easy ? (
+            <span className="pl-pill pl-pill--easy">
+              <Leaf size={12} />
+              {t('easy.slot')}
+            </span>
+          ) : (
             <span className="pl-pill pl-pill--frozen">
               <Snowflake size={12} />
               {t('plans.frozen')}
             </span>
-          )}
+          ))}
         </div>
         {/* Cover and backup need files from the computer, so there's no menu on the
             TV, where selecting the card opens the plan anyway. */}
@@ -187,6 +196,7 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
             className="pl-menu--cover"
             items={[
               { label: t('plans.view_plan'), icon: <Eye size={16} />, run: props.onOpen },
+              ...(props.onTakeItEasy ? [{ label: t('easy.entry'), icon: <Leaf size={16} />, run: props.onTakeItEasy }] : []),
               { label: t('plans.change_cover'), icon: <ImageIcon size={16} />, run: props.onChangeCover },
               { label: t('plans.backup_plan'), icon: <HardDriveUpload size={16} />, run: props.onBackup },
             ]}
@@ -218,7 +228,7 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
           )}
           <button type="button" className="pl-soft-btn" disabled={props.freezeBusy} onClick={props.onFreeze}>
             {frozen ? <Play size={15} /> : <Snowflake size={15} />}
-            {frozen ? t('plans.resume') : t('plans.freeze')}
+            {frozen ? t(props.easy ? 'easy.back' : 'plans.resume') : t('plans.freeze')}
           </button>
           <button type="button" className="pl-soft-btn pl-soft-btn--danger" onClick={props.onDeactivate}>
             {t('plans.deactivate')}

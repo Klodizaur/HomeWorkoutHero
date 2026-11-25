@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Info, Moon, Play, Snowflake } from 'lucide-react';
+import { Check, Info, Leaf, Moon, Play, Snowflake } from 'lucide-react';
 import { formatDuration } from '../../lib/videoTags';
 import { PlanSchedule, ScheduleDay, WorkoutState, parseDay, unionDates, workoutState } from './calendarModel';
 import { NoteBlock } from './NoteDay';
+import { calendarSlotKey } from '../../lib/takeItEasy';
 
 interface Props {
   plans: PlanSchedule[];
@@ -138,10 +139,11 @@ function DayCard({ date, items, today, onOpen, onDetails }: {
         }
         if (item.kind !== 'workout') {
           const frozen = item.kind === 'frozen';
+          const easy = item.day.frozen === 'easy';
           return (
-            <div key={`${item.plan.planId}:r`} className={`cal-rest cal-wd-rest${frozen ? ' is-frozen' : ''}`}>
-              {frozen ? <Snowflake size={18} /> : <Moon size={18} />}
-              {t(frozen ? 'calendar.frozen' : 'calendar.rest_day')}
+            <div key={`${item.plan.planId}:r`} className={`cal-rest cal-wd-rest${easy ? ' is-easy' : frozen ? ' is-frozen' : ''}`}>
+              {easy ? <Leaf size={18} /> : frozen ? <Snowflake size={18} /> : <Moon size={18} />}
+              {t(easy ? 'easy.frozen_day' : frozen ? 'calendar.frozen' : 'calendar.rest_day')}
             </div>
           );
         }
@@ -163,7 +165,7 @@ function WorkoutList({ item, today, showPlan, onOpen }: {
     <div className="cal-wd-workout">
       {showPlan && (
         <div className="cal-wd-plan">
-          <span className={`rx-badge rx-badge--${item.plan.slot}`}>{t(item.plan.slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>
+          <span className={`rx-badge rx-badge--${item.plan.slot}`}>{t(calendarSlotKey(item.plan.slot))}</span>
           <span className="cal-wd-plan-name">{item.plan.planName}</span>
         </div>
       )}

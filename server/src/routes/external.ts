@@ -23,7 +23,7 @@ const THUMB_TIMEOUT_MS = 15_000;
  * library still shows covers when offline. Returns null on any failure — a
  * missing thumbnail is cosmetic and must not fail the import.
  */
-async function downloadThumbnail(url: string, videoId: string): Promise<string | null> {
+export async function downloadThumbnail(url: string, videoId: string): Promise<string | null> {
   const filename = `${videoId}.jpg`;
   const dest = path.join(THUMB_DIR, filename);
   if (fs.existsSync(dest)) return filename;
@@ -44,6 +44,41 @@ async function downloadThumbnail(url: string, videoId: string): Promise<string |
   } catch {
     return null;
   }
+}
+
+/** True while YouTube thumbnails are being fetched for imported plans. */
+let backfilling = false;
+
+/**
+ * Thumbnails for YouTube videos that arrived without one: a plan file (or a
+ * Free plan) brings the video's ID and title, not its picture. Fetched from
+ * YouTube's thumbnail server, a few at a time; any that fail are simply left
+ * for next time. Resolves when done, or after `waitMs` so an import doesn't
+ * hang on a slow network (the rest carry on in the background).
+ */
+export function backfillYoutubeThumbnails(waitMs = 6000): Promise<void> {
+  // Tests never reach out to the internet.
+  if (process.env.VITEST || backfilling) return Promise.resolve();
+  backfilling = true;
+  const work = (async () => {
+    try {
+      const rows = db.prepare(
+        "SELECT id, external_id FROM videos WHERE source = 'youtube' AND (thumbnail_path IS NULL OR thumbnail_path = '') AND external_id IS NOT NULL"
+      ).all() as { id: string; external_id: string }[];
+      const queue = rows.filter(r => /^[A-Za-z0-9_-]{11}$/.test(r.external_id));
+      const update = db.prepare('UPDATE videos SET thumbnail_path = ? WHERE id = ?');
+      const worker = async () => {
+        for (let row = queue.shift(); row; row = queue.shift()) {
+          const file = await downloadThumbnail(`https://i.ytimg.com/vi/${row.external_id}/hqdefault.jpg`, row.id);
+          if (file) update.run(file, row.id);
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+    } finally {
+      backfilling = false;
+    }
+  })();
+  return Promise.race([work, new Promise<void>(resolve => setTimeout(resolve, waitMs))]);
 }
 
 /** True while the description worker is draining. See {@link enrichDescriptions}. */

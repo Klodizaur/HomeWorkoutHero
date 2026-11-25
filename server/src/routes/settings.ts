@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import db from '../db.js';
 import { getProfileSetting, isProfileSetting, requireProfile, setProfileSetting } from '../profiles.js';
 import { AUTO_SCAN_MODES, autoScanMode } from '../autoScan.js';
+import { reminderSettings, saveReminderSettings } from './reminders.js';
 
 /**
  * Generic settings, under /api/settings. Moved out of index.ts unchanged so the
@@ -36,6 +37,10 @@ export default async function (fastify: FastifyInstance) {
     settingsObj.extra_slot_hidden = getProfileSetting(profileId, 'extra_slot_hidden') === '1';
     // Whether this profile closed the Free plans strip on the Plans page.
     settingsObj.free_plans_hidden = getProfileSetting(profileId, 'free_plans_hidden') === '1';
+    // The desktop app's daily reminder (see routes/reminders.ts).
+    const reminder = reminderSettings(profileId);
+    settingsObj.reminders = reminder.enabled;
+    settingsObj.reminder_time = reminder.time;
     // When this profile's library folder is scanned without anyone pressing Scan.
     settingsObj.auto_scan = autoScanMode(profileId);
     return reply.send(settingsObj);
@@ -70,6 +75,7 @@ export default async function (fastify: FastifyInstance) {
     if (body.extra_slot_hidden !== undefined) {
       setProfileSetting(profileId, 'extra_slot_hidden', body.extra_slot_hidden ? '1' : '0');
     }
+    saveReminderSettings(profileId, body);
     if (body.free_plans_hidden !== undefined) {
       setProfileSetting(profileId, 'free_plans_hidden', body.free_plans_hidden ? '1' : '0');
     }

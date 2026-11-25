@@ -16,6 +16,7 @@ import { FastifyInstance } from 'fastify';
 import db from '../db.js';
 import { profileHook } from '../profiles.js';
 import { importPlans, validateExportFile } from '../planTransfer.js';
+import { backfillYoutubeThumbnails } from './external.js';
 
 /** Where the feed lives. Overridable so a local copy can be tested before it's published. */
 export const feedBase = () => (process.env.HWH_PLANS_FEED || 'https://homeworkouthero.com/plans-feed').replace(/\/+$/, '');
@@ -122,7 +123,7 @@ export default async function (fastify: FastifyInstance) {
     } catch (err) {
       return sendError(reply, err);
     }
-    const own = db.prepare('SELECT id, name FROM workout_plans WHERE profile_id = ?').all(request.profileId) as { id: string; name: string }[];
+    const own = db.prepare('SELECT id, name FROM workout_plans WHERE profile_id = ? AND COALESCE(is_break, 0) = 0').all(request.profileId) as { id: string; name: string }[];
     const byName = new Map(own.map(p => [p.name.trim().toLowerCase(), p.id]));
     return reply.send({
       plans: plans.map(p => ({
@@ -176,6 +177,8 @@ export default async function (fastify: FastifyInstance) {
       const validated = validateExportFile(await loadPlanFile(entry));
       if (!validated.ok) return reply.code(502).send({ error: 'feed_invalid', code: 'feed_invalid' });
       const { reports, planIds } = importPlans(request.profileId, validated.file);
+    // Plan files carry YouTube IDs, not pictures: fetch the thumbnails now.
+    await backfillYoutubeThumbnails();
       return reply.send({ success: true, planId: planIds[0], name: reports[0]?.importedAs ?? entry.name });
     } catch (err) {
       return sendError(reply, err);

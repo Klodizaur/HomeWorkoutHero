@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, CircleAlert, Clock, Moon, Play, Snowflake, Sun, X } from 'lucide-react';
+import { Check, CircleAlert, Clock, Leaf, Moon, Play, Snowflake, Sun, X } from 'lucide-react';
 import { useMetaLabels } from '../../lib/labels';
 import { TagRow } from '../library/LibraryCards';
 import { PlanSchedule, nextWorkoutAfter, parseDay, scheduleVideoTags, workoutState } from './calendarModel';
 import { NoteEntry } from './NoteDay';
+import { calendarSlotKey } from '../../lib/takeItEasy';
 
 interface Props {
   date: string;
@@ -56,24 +57,25 @@ export default function DayDetails({ date, plans, today, onClose, onOpen, onFree
           {entries.map(({ plan, day }) => {
             const key = `${plan.planId}:${date}`;
             const badge = (
-              <span className={`rx-badge rx-badge--${plan.slot}`}>{t(plan.slot === 'main' ? 'calendar.plan_main' : 'calendar.plan_extra')}</span>
+              <span className={`rx-badge rx-badge--${plan.slot}`}>{t(calendarSlotKey(plan.slot))}</span>
             );
 
             if (day.frozen || !day.isWorkoutDay || !day.workout) {
               const frozen = Boolean(day.frozen);
+              const easy = day.frozen === 'easy';
               const next = nextWorkoutAfter(plan, date);
               return (
                 <div key={key} className="cal-sd-card">
                   <div className="cal-sd-plan">{badge}<span className="cal-sd-plan-name">{plan.planName}</span></div>
                   <div className="cal-sd-rest">
-                    <div className={`cal-rest-icon${frozen ? ' is-frozen' : ''}`}>{frozen ? <Snowflake size={20} /> : <Moon size={20} />}</div>
+                    <div className={`cal-rest-icon${easy ? ' is-easy' : frozen ? ' is-frozen' : ''}`}>{easy ? <Leaf size={20} /> : frozen ? <Snowflake size={20} /> : <Moon size={20} />}</div>
                     <div className="cal-rest-text">
-                      <div className="cal-rest-title">{t(frozen ? 'calendar.frozen' : 'calendar.rest_day')}</div>
+                      <div className="cal-rest-title">{t(easy ? 'easy.frozen_day' : frozen ? 'calendar.frozen' : 'calendar.rest_day')}</div>
                       {next && <div className="cal-rest-note">
                         {t(frozen ? 'calendar.workouts_continue' : 'calendar.next_workout', { date: fmt(next, { weekday: 'long', day: 'numeric', month: 'short' }) })}
                       </div>}
                     </div>
-                    {frozen && (
+                    {frozen && !easy && (
                       <button type="button" className="cal-ghost-btn" disabled={busyKey === key} onClick={() => onUnfreeze(plan.planId, date)}>
                         {t('calendar.unfreeze_button')}
                       </button>

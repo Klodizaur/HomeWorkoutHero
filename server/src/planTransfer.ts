@@ -209,7 +209,7 @@ export function exportPlans(profileId: string, planIds: string[] | null, appVers
     ? planIds
         .map(id => db.prepare('SELECT * FROM workout_plans WHERE id = ? AND profile_id = ?').get(id, profileId))
         .filter(Boolean)
-    : db.prepare('SELECT * FROM workout_plans WHERE profile_id = ? ORDER BY uploaded_at ASC').all(profileId)) as any[];
+    : db.prepare('SELECT * FROM workout_plans WHERE profile_id = ? AND COALESCE(is_break, 0) = 0 ORDER BY uploaded_at ASC').all(profileId)) as any[];
 
   // The path written out is the one from this profile's own library folder.
   const rowStmt = db.prepare('SELECT * FROM videos WHERE id = ?');

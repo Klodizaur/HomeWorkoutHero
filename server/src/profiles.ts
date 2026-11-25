@@ -56,6 +56,11 @@ export function setProfileCookie(reply: FastifyReply, profile: ProfileRow): void
   reply.header('Set-Cookie', `${COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${TEN_YEARS}; HttpOnly; SameSite=Lax`);
 }
 
+/** A Cookie header that makes a request as `profile`: for the server asking itself (reminders). */
+export function profileCookieHeader(profile: ProfileRow): string {
+  return `${COOKIE}=${encodeURIComponent(`${profile.id}.${profile.token_version}.${sign(profile.id, profile.token_version)}`)}`;
+}
+
 export function clearProfileCookie(reply: FastifyReply): void {
   reply.header('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
 }

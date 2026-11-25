@@ -10,6 +10,7 @@ import scheduleRoutes from '../src/routes/schedule.js';
 import profileRoutes from '../src/routes/profile.js';
 import profilesRoutes from '../src/routes/profiles.js';
 import settingsRoutes from '../src/routes/settings.js';
+import reminderRoutes from '../src/routes/reminders.js';
 
 /** A folder inside this test file's temp directory — never anywhere real. */
 export function tempFolder(name: string): string {
@@ -32,6 +33,7 @@ export async function buildTestApp(): Promise<FastifyInstance> {
   app.register(profileRoutes, { prefix: '/api/profile' });
   app.register(profilesRoutes, { prefix: '/api/profiles' });
   app.register(settingsRoutes, { prefix: '/api/settings' });
+  app.register(reminderRoutes, { prefix: '/api/reminders' });
   await app.ready();
   return app;
 }

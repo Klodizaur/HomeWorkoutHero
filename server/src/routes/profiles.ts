@@ -460,7 +460,7 @@ export default async function (fastify: FastifyInstance) {
     if (id !== current) return reply.code(403).send({ error: 'not_allowed' });
     const plans = db.prepare(`
       SELECT p.id, p.name, p.category, (SELECT COUNT(*) FROM workouts w WHERE w.plan_id = p.id) AS workout_count
-      FROM workout_plans p WHERE p.profile_id = ? ORDER BY p.uploaded_at DESC
+      FROM workout_plans p WHERE p.profile_id = ? AND COALESCE(p.is_break, 0) = 0 ORDER BY p.uploaded_at DESC
     `).all(id);
     return reply.send({ plans });
   });

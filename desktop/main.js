@@ -26,7 +26,7 @@
  */
 
 const {
-  app, BrowserWindow, Tray, Menu, nativeImage, dialog, shell, utilityProcess, ipcMain, clipboard,
+  app, BrowserWindow, Tray, Menu, nativeImage, dialog, shell, utilityProcess, ipcMain, clipboard, Notification,
 } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
@@ -910,6 +910,80 @@ async function quitApp() {
   app.quit();
 }
 
+// --- Daily reminder ------------------------------------------------------------
+// One gentle nudge a day: "You've got a workout today", or "I miss you" after a
+// few quiet days. The server decides what's due for each profile and when (see
+// server/src/routes/reminders.ts); this only asks every few minutes and shows
+// what comes back. It works while the app runs, which includes sitting in the tray.
+const REMINDER_EVERY_MS = 5 * 60 * 1000;
+let reminderTimer = null;
+const shownReminders = new Set(); // keep a reference, or a click can be lost to GC
+
+function serverBase() {
+  const port = isPackaged ? currentPort : DEV_PORT;
+  return port ? `http://127.0.0.1:${port}` : null;
+}
+
+function getJson(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 15000 }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => {
+        if (res.statusCode !== 200) return resolve(null);
+        try { resolve(JSON.parse(body)); } catch (e) { resolve(null); }
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+function showReminder({ title, body }) {
+  if (!Notification.isSupported()) return;
+  const note = new Notification({ title, body, silent: false });
+  shownReminders.add(note);
+  const forget = () => shownReminders.delete(note);
+  note.on('click', () => {
+    forget();
+    if (serverState !== 'running') return;
+    openApp();
+    if (mainWindow) mainWindow.webContents.send('navigate', '/');
+  });
+  note.on('close', forget);
+  note.show();
+}
+
+async function checkReminders() {
+  const base = serverBase();
+  if (serverState !== 'running' || !base) return;
+  const data = await getJson(`${base}/api/reminders/due?lang=${encodeURIComponent(app.getLocale())}`);
+  for (const reminder of (data && Array.isArray(data.reminders) ? data.reminders : [])) {
+    if (reminder && typeof reminder.title === 'string' && typeof reminder.body === 'string') {
+      log('Reminder:', reminder.kind);
+      showReminder(reminder);
+    }
+  }
+}
+
+function startReminders() {
+  if (reminderTimer || SELFTEST) return;
+  // A first look shortly after launch, then every few minutes.
+  setTimeout(checkReminders, 60 * 1000);
+  reminderTimer = setInterval(checkReminders, REMINDER_EVERY_MS);
+}
+
+// Settings' "Send a test": shows a sample right away, so you can see (and on
+// macOS, allow) notifications before the real one is due.
+ipcMain.handle('reminder-test', async (_event, time) => {
+  if (!Notification.isSupported()) return false;
+  const base = serverBase();
+  const sample = base && await getJson(`${base}/api/reminders/sample?lang=${encodeURIComponent(app.getLocale())}&time=${encodeURIComponent(String(time || ''))}`);
+  showReminder(sample && sample.title ? sample : { title: 'HomeWorkoutHero', body: 'Reminders are on.' });
+  return true;
+});
+
 // --- App lifecycle -----------------------------------------------------------
 // Single-instance lock: a second launch focuses the existing window instead of
 // starting a second server.
@@ -944,6 +1018,7 @@ if (!gotLock) {
   { const first = linkFromArgs(process.argv); if (first) pendingPath = linkPath(first); }
 
   app.whenReady().then(async () => {
+    if (process.platform === 'win32') { try { app.setAppUserModelId('com.bigdeckit.myfitnessplan'); } catch (e) { /* ignore */ } }
     if (isPackaged) {
       try { logStream = fs.createWriteStream(path.join(app.getPath('userData'), 'desktop.log'), { flags: 'a' }); }
       catch (e) { /* ignore */ }
@@ -961,6 +1036,7 @@ if (!gotLock) {
     updateTray();
 
     await startServer();
+    startReminders();
 
     if (SELFTEST) {
       log('SELFTEST: verifying UI + same-origin API...');
