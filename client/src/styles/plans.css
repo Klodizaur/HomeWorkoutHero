@@ -141,6 +141,7 @@
 }
 .pl-pill--main { background: var(--t-plan-main); }
 .pl-pill--extra { background: var(--t-plan-extra); }
+.pl-pill--easy { background: var(--t-easy); color: #FFFFFF; display: inline-flex; align-items: center; gap: 4px; }
 .pl-pill--dark { background: var(--t-video-chip); }
 .pl-pill--frozen { background: #FFFFFF; color: var(--t-freeze); }
 
@@ -678,3 +679,60 @@
 .pl-quick-meta { font-size: 13px; color: var(--t-ink-muted); }
 .pl-quick-heart { flex-shrink: 0; color: var(--t-accent); fill: currentColor; margin-right: 4px; }
 .pl-quick-none { margin: 0; font-size: 14px; color: var(--t-ink-muted); }
+
+/* The way out of an empty Plans page: start from a published plan. */
+.pl-none-free { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 14px auto 0; }
+
+/* A Take it easy break: its own card beside the plan it pauses. */
+.pl-break { border: 1.5px solid color-mix(in srgb, var(--t-easy) 45%, var(--t-border)); animation: tie-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.pl-break-cover.is-rest, .pl-break-cover:not(:has(img)) { display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--t-easy) 16%, var(--t-tint)); color: var(--t-easy); }
+.pl-break-resume { font-size: 13px; color: var(--t-ink-muted); }
+.pl-break-track { display: flex; gap: 4px; }
+.pl-break-track i { flex: 1; max-width: 30px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--t-ink) 14%, transparent); }
+.pl-break-track i.is-past { background: var(--t-easy); }
+.pl-break-track i.is-now { background: var(--t-easy); animation: tie-breathe 2.4s ease-in-out infinite; }
+.pl-break-progress > span { background: var(--t-easy); }
+.pl-soft-btn.pl-break-end { background: var(--t-easy); color: #FFFFFF; border-color: var(--t-easy); }
+.pl-soft-btn.pl-break-end:hover:not(:disabled) { filter: brightness(1.08); }
+
+/* The main plan while a Take it easy break runs: plainly out of play, all grey. */
+.pl-active.is-paused { filter: grayscale(1); opacity: 0.45; transition: opacity 0.25s, filter 0.25s; }
+.pl-active.is-paused:hover, .pl-active.is-paused:focus-within { opacity: 0.7; }
+
+.pl-soft-btn.pl-swap-btn svg { color: var(--t-easy); }
+
+/* The active cards' ⋯ menu: out of the way until you point at the card (always there on touch screens). */
+@media (hover: hover) {
+  .pl-active .pl-menu--cover { opacity: 0; transform: scale(0.9); transition: opacity 0.2s, transform 0.2s; }
+  .pl-active:hover .pl-menu--cover, .pl-active:focus-within .pl-menu--cover { opacity: 1; transform: none; }
+}
+/* The break card has one button: its own width, not a third of the row. */
+.pl-break .pl-active-actions { grid-template-columns: auto; justify-content: start; }
+.pl-soft-btn.pl-break-end { padding: 0 18px; white-space: nowrap; }
+
+/* Three or more active cards (a break, the main plan, the extra) on a tablet or
+   desktop: two in view and the rest a swipe or scroll away, the next one peeking in. */
+@media (min-width: 768px) {
+  .pl-active-grid:has(> :nth-child(3)) {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 10px;
+    scrollbar-width: thin;
+  }
+  .pl-active-grid:has(> :nth-child(3)) > * { flex: 0 0 calc(46% - 8px); scroll-snap-align: start; min-width: 0; }
+}
+
+/* Free plans in the quick picker: their collage as the thumbnail, a chevron (they open a preview), and the way into the library. */
+.pl-quick-thumb--free { position: relative; display: block; }
+.pl-quick-thumb--free > * { width: 100%; height: 100%; }
+.pl-quick-thumb--free .pl-collage img, .pl-quick-thumb--free svg { width: 100%; height: 100%; }
+.pl-quick-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-quick-go { flex-shrink: 0; color: var(--t-ink-muted); }
+.pl-quick-free { position: relative; }
+.pl-quick-item.has-add { width: 100%; padding-right: 52px; }
+.pl-quick-browse { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 12px 14px; border: 1.5px dashed var(--t-border); border-radius: 14px; background: transparent; color: var(--t-ink); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.pl-quick-browse span { flex: 1; text-align: left; }
+.pl-quick-browse:hover { border-color: var(--t-accent); background: var(--t-tint); }

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   Bold, Check, Code, Heading, Italic, Link as LinkIcon, List, ListOrdered, Quote, Sparkles, Strikethrough,
-  SignalHigh, SignalLow, SignalMedium, X,
+  ChevronDown, SignalHigh, SignalLow, SignalMedium, X,
 } from 'lucide-react';
-import { LEVELS, trainingTypeGroup, TRAINING_TYPE_GROUPS } from '../lib/metadata';
+import { profileStore } from '../lib/profileStorage';
+import { LEVELS, trainingTypeGroup, TRAINING_TYPE_GROUPS, pickBodyParts } from '../lib/metadata';
 import { removeTag, TagKind, useTagCatalog } from '../lib/tagCatalog';
 import { confirmDialog } from '../lib/confirm';
 import TagAdder from './TagAdder';
 import { useMetaLabels } from '../lib/labels';
 import { useAiAvailable } from '../lib/useAiAvailable';
+import { pickEquipment } from '../lib/equipment';
 import { useTranslation } from 'react-i18next';
 import { Video } from '../types/video';
 import Modal, { CloseButton } from './modal/Modal';
@@ -34,6 +37,7 @@ export function VideoEditForm({ video, onCancel, onSaved }: { video: Video; onCa
   const [equipment, setEquipment] = useState<string[]>(video.equipment || []);
   const [trainingType, setTrainingType] = useState<string[]>(video.training_type || []);
   const [bodyParts, setBodyParts] = useState<string[]>(video.body_parts || []);
+  const [themes, setThemes] = useState<string[]>(video.themes || []);
   const [intensity, setIntensity] = useState<string>(video.intensity || '');
   const [level, setLevel] = useState<string>(video.level || '');
   const catalog = useTagCatalog();
@@ -148,7 +152,7 @@ export function VideoEditForm({ video, onCancel, onSaved }: { video: Video; onCa
       const res = await fetch(`/api/library/videos/${video.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description, equipment, training_type: trainingType, body_parts: bodyParts, intensity, level }),
+        body: JSON.stringify({ description, equipment, training_type: trainingType, body_parts: bodyParts, themes, intensity, level }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save');
@@ -191,8 +195,33 @@ export function VideoEditForm({ video, onCancel, onSaved }: { video: Video; onCa
     if (removed !== null) set(selected.filter(v => v !== value));
   };
 
+  // Each list of tags folds away under its heading; which ones are folded is
+  // remembered for next time (per profile), so a long list someone never uses
+  // stays out of their way.
+  const [folded, setFolded] = useState<string[]>(() => {
+    try { const v = JSON.parse(profileStore.get('tagEditorFolded') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+  });
+  const toggleFold = (key: string) => setFolded(prev => {
+    const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+    try { profileStore.set('tagEditorFolded', JSON.stringify(next)); } catch { /* memory only */ }
+    return next;
+  });
+  const section = (key: string, label: string, count: number, body: ReactNode, whenFolded: () => ReactNode) => {
+    const open = !folded.includes(key);
+    return (
+      <div className="md-group">
+        <button type="button" className="md-group-head md-group-toggle" aria-expanded={open} onClick={() => toggleFold(key)}>
+          <span className="md-label">{label}</span>
+          {count > 0 && <span className="md-count">{t('editor.n_selected', { count })}</span>}
+          <ChevronDown size={16} className="md-group-chev" />
+        </button>
+        {open ? body : whenFolded()}
+      </div>
+    );
+  };
+
   const chips = (
-    category: 'gear' | 'type' | 'body',
+    category: 'gear' | 'type' | 'theme' | 'body',
     kind: TagKind,
     items: { value: string; label: string }[],
     selected: string[],
@@ -225,31 +254,41 @@ export function VideoEditForm({ video, onCancel, onSaved }: { video: Video; onCa
 
   const chipGroup = (
     label: string,
-    category: 'gear' | 'type' | 'body',
+    category: 'gear' | 'type' | 'theme' | 'body',
     kind: TagKind,
     items: { value: string; label: string }[],
     selected: string[],
-    set: (next: string[]) => void
-  ) => (
-    <div className="md-group">
-      <div className="md-group-head">
-        <div className="md-label">{label}</div>
-        {selected.length > 0 && <div className="md-count">{t('editor.n_selected', { count: selected.length })}</div>}
-      </div>
+    set: (next: string[]) => void,
+    key: string = kind,
+  ) => section(key, label, selected.length, (
       <div className="md-chips">
         {chips(category, kind, items, selected, set)}
         {/* A new tag is picked for this video straight away. */}
-        <TagAdder kind={kind} onAdded={value => set(selected.includes(value) ? selected : [...selected, value])} />
+        <TagAdder kind={kind} selected={selected} onAdded={value => set(selected.includes(value) ? selected : [...selected, value])} />
       </div>
-    </div>
+    ),
+    // Folded away: just what's picked, still a tap to take off.
+    () => (selected.length ? <div className="md-chips">{chips(category, kind, items.filter(i => selected.includes(i.value)), selected, set)}</div> : null),
   );
+
+  const inGroup = (group: keyof typeof TRAINING_TYPE_GROUPS) => trainingType.filter(v => trainingTypeGroup(v) === group);
+  const foldedTypes = (group: keyof typeof TRAINING_TYPE_GROUPS) => (inGroup(group).length
+    ? <div className="md-chips">{chips('type', 'training_type', inGroup(group).map(v => ({ value: v, label: labels.trainingType(v) })), trainingType, setTrainingType)}</div>
+    : null);
 
   // Training types in their three groups, with tags people added among the
   // workout types.
-  const typeGroups = (Object.keys(TRAINING_TYPE_GROUPS) as (keyof typeof TRAINING_TYPE_GROUPS)[]).map(group => ({
-    group,
-    items: catalog.trainingTypes.filter(v => trainingTypeGroup(v) === group).map(v => ({ value: v, label: labels.trainingType(v) })),
-  }));
+  const typeGroup = (group: keyof typeof TRAINING_TYPE_GROUPS) => (
+    <div className="md-subgroup">
+      <div className="md-sublabel">{labels.typeGroup(group)}</div>
+      <div className="md-chips">
+        {chips('type', 'training_type', catalog.trainingTypes.filter(v => trainingTypeGroup(v) === group).map(v => ({ value: v, label: labels.trainingType(v) })), trainingType, setTrainingType)}
+        {group === 'type' && (
+          <TagAdder kind="training_type" selected={trainingType} onAdded={value => setTrainingType(trainingType.includes(value) ? trainingType : [...trainingType, value])} />
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -303,30 +342,21 @@ export function VideoEditForm({ video, onCancel, onSaved }: { video: Video; onCa
               rows={6}
             />
           </div>
-          <div className="md-help">{t('editor.markdown_hint')}</div>
         </div>
 
-        {chipGroup(labels.sections.equipment, 'gear', 'equipment', catalog.equipment.map(id => ({ value: id, label: labels.equipment(id) })), equipment, setEquipment)}
+        {chipGroup(labels.sections.equipment, 'gear', 'equipment', catalog.equipment.map(id => ({ value: id, label: labels.equipment(id) })), equipment, next => setEquipment(prev => pickEquipment(prev, next)))}
 
-        <div className="md-group">
-          <div className="md-group-head">
-            <div className="md-label">{labels.sections.trainingType}</div>
-            {trainingType.length > 0 && <div className="md-count">{t('editor.n_selected', { count: trainingType.length })}</div>}
-          </div>
-          {typeGroups.map(({ group, items }) => (
-            <div key={group} className="md-subgroup">
-              <div className="md-sublabel">{labels.typeGroup(group)}</div>
-              <div className="md-chips">
-                {chips('type', 'training_type', items, trainingType, setTrainingType)}
-                {group === 'type' && (
-                  <TagAdder kind="training_type" onAdded={value => setTrainingType(trainingType.includes(value) ? trainingType : [...trainingType, value])} />
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+        {/* What the workout is, then what it works, then the session part and who it
+            suits: the two questions people tag first sit together at the top. */}
+        {section('type', labels.sections.trainingType, inGroup('type').length, typeGroup('type'), () => foldedTypes('type'))}
 
-        {chipGroup(labels.sections.bodyParts, 'body', 'body_part', catalog.bodyParts.map(v => ({ value: v, label: labels.bodyPart(v) })), bodyParts, setBodyParts)}
+        {chipGroup(labels.sections.bodyParts, 'body', 'body_part', catalog.bodyParts.map(v => ({ value: v, label: labels.bodyPart(v) })), bodyParts, next => setBodyParts(prev => pickBodyParts(prev, next)))}
+
+        {section('part_suits', `${labels.typeGroup('part')} · ${labels.typeGroup('suits')}`, inGroup('part').length + inGroup('suits').length,
+          <>{typeGroup('part')}{typeGroup('suits')}</>,
+          () => (inGroup('part').length + inGroup('suits').length ? <>{foldedTypes('part')}{foldedTypes('suits')}</> : null))}
+
+        {chipGroup(labels.sections.themes, 'theme', 'theme', catalog.themes.map(v => ({ value: v, label: labels.theme(v) })), themes, setThemes)}
 
         <div className="md-group">
           <div className="md-label">{labels.sections.intensity}</div>

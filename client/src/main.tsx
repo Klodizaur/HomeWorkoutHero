@@ -6,9 +6,12 @@ import './index.css';
 import './i18n';
 import { isTv } from './lib/tv';
 import { installProfileGuard } from './lib/profiles';
+import { installMissingImageFallback } from './lib/missingImages';
 
 // Any API call can learn this device has to pick a profile; see lib/profiles.
 installProfileGuard();
+// A picture whose file is gone never shows as a broken image; see lib/missingImages.
+installMissingImageFallback();
 
 const render = () =>
   createRoot(document.getElementById('root')!).render(

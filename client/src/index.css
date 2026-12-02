@@ -495,3 +495,6 @@ nav a {
   cursor: default;
   opacity: 0.75;
 }
+
+/* An app picture that couldn't be loaded: hidden, so the tile behind it shows instead of a broken-image icon (lib/missingImages.ts). */
+img.img-missing { visibility: hidden; }

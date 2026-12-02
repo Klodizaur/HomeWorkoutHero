@@ -264,6 +264,7 @@ function buildUserPrompt(
   if (request.level) lines.push(`Their level: ${request.level}. Prefer videos for that level or all levels; use harder ones only as the plan builds up, and never open with them.`);
   if (request.trainingTypes.length) lines.push(`Preferred styles: ${request.trainingTypes.join(', ')}.`);
   if (request.bodyParts.length) lines.push(`Focus areas: ${request.bodyParts.join(', ')}.`);
+  if (request.themes?.length) lines.push(`Theme: ${request.themes.join(', ')} — build the plan from videos with this theme wherever they fit (shown as "theme:" on each video).`);
   if (request.equipment.length) lines.push(`Equipment available: ${request.equipment.join(', ')}.`);
   else lines.push('Equipment available: not specified.');
 
@@ -292,6 +293,7 @@ function formatCandidate(candidate: Candidate): string {
   if (candidate.level) facts.push(candidate.level === 'all' ? 'all levels' : candidate.level);
   if (candidate.types.length) facts.push(candidate.types.join('/'));
   if (candidate.parts.length) facts.push(candidate.parts.join('/'));
+  if (candidate.themes?.length) facts.push(`theme: ${candidate.themes.join('/')}`);
   if (candidate.equipment.length) facts.push(`needs ${candidate.equipment.join('+')}`);
   const suffix = facts.length ? ` [${facts.join(' | ')}]` : '';
   return `${candidate.id} :: ${candidate.title}${suffix}${formatProfile(candidate)}`;

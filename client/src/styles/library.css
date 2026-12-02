@@ -72,7 +72,10 @@
   .lib-setup > .rx-btn, .lib-setup-btns { width: 100%; }
   .lib-setup-btns .rx-btn { flex: 1; }
   .lib-rescan span { display: none; }
-  .lib-rescan { width: 44px; padding: 0; justify-content: center; }
+  /* Icon only: a square that lines up with the title. Doubled class so it
+     beats .rx-btn's own padding and height. */
+  .rx-btn.lib-rescan { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 14px; }
+  .lib-rescan svg { width: 18px; height: 18px; }
 }
 
 /* --- Sticky toolbar ---------------------------------------------------------
@@ -347,6 +350,7 @@
 .lib-active-chip--intensity { background: var(--t-tag-intensity-ink); }
 .lib-active-chip--type { background: var(--t-tag-type-ink); }
 .lib-active-chip--body { background: var(--t-tag-body-ink); }
+.lib-active-chip--theme { background: var(--t-tag-theme-ink); }
 .lib-active-chip--gear { background: var(--t-tag-gear-ink); }
 .lib-active-chip--length { background: var(--t-btn); color: var(--t-on-btn); }
 
@@ -605,7 +609,8 @@
 }
 .lib-hover-play { left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding-left: 2px !important; transform: scale(0.8); }
 .lib-video-row .lib-hover-play { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
-.lib-hover-info { left: 8px; top: 8px; width: 28px; height: 28px; transform: scale(0.8); }
+/* Bottom-left, opposite the duration: the top-left corner is the select tick's. */
+.lib-hover-info { left: 8px; bottom: 8px; width: 28px; height: 28px; transform: scale(0.8); }
 .lib-hover-actions button:hover { background: #FFFFFF; }
 .lib-hover-play:hover { transform: scale(1.1) !important; }
 .lib-video-title { transition: color 0.2s ease; }
@@ -975,11 +980,13 @@
 .lib-chip--intensity { background: var(--t-tag-intensity-bg); color: var(--t-tag-intensity-ink); }
 .lib-chip--type { background: var(--t-tag-type-bg); color: var(--t-tag-type-ink); }
 .lib-chip--body { background: var(--t-tag-body-bg); color: var(--t-tag-body-ink); }
+.lib-chip--theme { background: var(--t-tag-theme-bg); color: var(--t-tag-theme-ink); }
 .lib-chip--gear { background: var(--t-tag-gear-bg); color: var(--t-tag-gear-ink); }
 
 .lib-chip--intensity.is-on { background: var(--t-tag-intensity-ink); color: #FFFFFF; }
 .lib-chip--type.is-on { background: var(--t-tag-type-ink); color: #FFFFFF; }
 .lib-chip--body.is-on { background: var(--t-tag-body-ink); color: #FFFFFF; }
+.lib-chip--theme.is-on { background: var(--t-tag-theme-ink); color: #FFFFFF; }
 .lib-chip--gear.is-on { background: var(--t-tag-gear-ink); color: #FFFFFF; }
 
 .lib-sheet-foot {
@@ -1001,6 +1008,12 @@
   .lib-filter-label { display: none; }
 
   .rx-seg button { padding: 6px 8px; font-size: 13px; }
+
+  /* The toolbar's sort is icon-only on a phone, or the Grid/List switch runs
+     off the edge (and a long sort like "Recently added" makes it worse). The
+     phone's own picker shows the choices with the current one ticked. */
+  .lib-toolbar-row .lib-sort { padding: 0 8px 0 10px; gap: 4px; }
+  .lib-toolbar-row .lib-sort-label { display: none; }
 
   .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 
@@ -1075,3 +1088,33 @@
 @media (max-width: 767px) {
   .lib-grid--pinned { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
 }
+
+/* The narrowest phones: let the toolbar wrap rather than cut its last control off. */
+@media (max-width: 359px) {
+  .lib-toolbar-row { flex-wrap: wrap; overflow: visible; }
+}
+
+/* An album's "Check for new videos": what it found, next to the button. */
+.lib-check-result { align-self: center; font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
+
+/* An album's ⋯ menu: Pin, Rename, Clean up, Delete. */
+.lib-folder-actions .lib-folder-action { white-space: nowrap; }
+.lib-album-more { position: relative; }
+.lib-icon-btn.is-on { border-color: var(--t-accent); }
+.lib-album-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 220px;
+  display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--t-border); border-radius: 14px;
+  background: var(--t-surface); box-shadow: var(--t-shadow-lift, 0 12px 30px rgba(0,0,0,.25));
+  animation: lib-menu-in .14s ease-out;
+}
+.lib-album-menu button, .lib-album-menu a {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: none; border-radius: 10px; background: none;
+  color: var(--t-ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.lib-album-menu button svg, .lib-album-menu a svg { color: var(--t-ink-muted); flex-shrink: 0; }
+.lib-album-menu button:hover, .lib-album-menu a:hover { background: var(--t-subtle); }
+.lib-album-menu button.is-danger, .lib-album-menu button.is-danger svg { color: var(--t-danger); }
+@keyframes lib-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.lib-album-menu a { text-decoration: none; }
+.lib-album-menu svg.is-ok { color: var(--t-success); }
+.lib-album-menu-sep { height: 1px; margin: 4px 6px; background: var(--t-border); }

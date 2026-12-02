@@ -10,6 +10,7 @@
  * parts, intensity — are never read or written here.
  */
 import db from '../db.js';
+import { writeVideoTags } from '../tags.js';
 import { callModel, AiError } from './provider.js';
 import { DESCRIPTION_LANGUAGE_NAMES, getAiSettings } from './settings.js';
 
@@ -86,29 +87,37 @@ export interface CleanJob {
 }
 
 /**
- * One job at a time, held in memory.
+ * One job at a time per profile, held in memory. Each profile's clean-up is
+ * its own: it rewrites that profile's descriptions, and only that profile
+ * sees its progress.
  *
  * A cleanup run is cheap to restart and worthless to resume — if the server
  * stops mid-run, the descriptions already rewritten are saved and the rest can
  * be re-run — so this deliberately doesn't persist.
  */
-let job: CleanJob | null = null;
+const jobs = new Map<string, CleanJob>();
 
-export function getCleanJob(): CleanJob | null {
-  return job;
+export function getCleanJob(profileId: string): CleanJob | null {
+  return jobs.get(profileId) ?? null;
 }
 
-export function cancelCleanJob(): void {
+export function cancelCleanJob(profileId: string): void {
+  const job = jobs.get(profileId);
   if (job?.running) job.cancelled = true;
 }
 
 /** Clears a finished job so the progress panel can be dismissed. */
-export function dismissCleanJob(): void {
-  if (job && !job.running) job = null;
+export function dismissCleanJob(profileId: string): void {
+  const job = jobs.get(profileId);
+  if (job && !job.running) jobs.delete(profileId);
 }
 
-const selectStmt = db.prepare('SELECT id, description FROM videos WHERE id = ?');
-const updateStmt = db.prepare('UPDATE videos SET description = ? WHERE id = ?');
+// The description as this profile has it (its own, or the video's as it comes).
+const selectStmt = db.prepare(`
+  SELECT v.id, COALESCE(pv.description, v.description) AS description
+  FROM profile_videos pv JOIN videos v ON v.id = pv.video_id
+  WHERE pv.profile_id = ? AND v.id = ?
+`);
 
 /**
  * Start cleaning the given videos in the background.
@@ -116,16 +125,16 @@ const updateStmt = db.prepare('UPDATE videos SET description = ? WHERE id = ?');
  * Returns immediately; the client polls `getCleanJob()` through the status
  * route. Videos with no description are skipped without spending a request.
  */
-export function startCleanJob(videoIds: string[], label: string): CleanJob {
-  if (job?.running) throw new AiError('A clean-up is already running.', 'job_running');
+export function startCleanJob(profileId: string, videoIds: string[], label: string): CleanJob {
+  if (jobs.get(profileId)?.running) throw new AiError('A clean-up is already running.', 'job_running');
 
   const pending = videoIds
-    .map(id => selectStmt.get(id) as { id: string; description: string | null } | undefined)
+    .map(id => selectStmt.get(profileId, id) as { id: string; description: string | null } | undefined)
     .filter((row): row is { id: string; description: string } =>
       Boolean(row && row.description && row.description.trim())
     );
 
-  job = {
+  const job: CleanJob = {
     id: `${Date.now()}`,
     label,
     total: pending.length,
@@ -137,11 +146,13 @@ export function startCleanJob(videoIds: string[], label: string): CleanJob {
     error: null,
   };
 
-  if (pending.length > 0) void run(pending, job);
+  jobs.set(profileId, job);
+  if (pending.length > 0) void run(profileId, pending, job);
   return job;
 }
 
 async function run(
+  profileId: string,
   pending: { id: string; description: string }[],
   current: CleanJob
 ): Promise<void> {
@@ -171,7 +182,7 @@ async function run(
         if (next === undefined) {
           current.failed += 1;
         } else if (next !== video.description) {
-          updateStmt.run(next, video.id);
+          writeVideoTags(profileId, video.id, { description: next });
           current.changed += 1;
         }
         current.done += 1;

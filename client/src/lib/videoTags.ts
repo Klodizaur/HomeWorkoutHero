@@ -9,10 +9,10 @@ import { Video } from '../types/video';
  * category travels with the label instead of being guessed at the call site.
  *
  * Order matters and is fixed: intensity, then training type, then body parts,
- * then equipment. Cards cap the row with max-height rather than slicing, so
+ * then equipment, then theme. Cards cap the row with max-height rather than slicing, so
  * the most useful tags are the ones that survive.
  */
-export type TagCategory = 'intensity' | 'type' | 'body' | 'gear';
+export type TagCategory = 'intensity' | 'type' | 'theme' | 'body' | 'gear';
 
 export interface VideoTag {
   key: string;
@@ -42,8 +42,22 @@ export function useVideoTags() {
     for (const value of video.equipment || []) {
       tags.push({ key: `eq:${value}`, label: labels.equipment(value), category: 'gear' });
     }
+    // Last: what a video is dressed up as matters less than what it is, so
+    // on a full card it's the first to give way.
+    for (const value of video.themes || []) {
+      tags.push({ key: `theme:${value}`, label: labels.theme(value), category: 'theme' });
+    }
 
-    return tags;
+    // Never the same word twice on one card: "Treadmill" is both a workout type
+    // and a machine, and an old tag may be both a training type and a theme.
+    // The first (more useful) one stays.
+    const seen = new Set<string>();
+    return tags.filter(tag => {
+      const word = tag.label.toLowerCase();
+      if (seen.has(word)) return false;
+      seen.add(word);
+      return true;
+    });
   };
 }
 

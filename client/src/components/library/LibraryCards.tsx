@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import YouTubeGlyph from '../icons/YouTubeGlyph';
 import { VideoTag, formatDuration, stripVideoExt, useVideoTags } from '../../lib/videoTags';
 import { Video } from '../../types/video';
+import '../../styles/selection.css';
 
 /**
  * "✓ 3" on a video's thumbnail: how many times it's been done. Nothing for a
@@ -191,6 +192,23 @@ interface VideoItemProps {
   onInfo?: () => void;
   /** Toggles the star. Omit to hide the heart. */
   onFavorite?: () => void;
+  /** Picking videos (select mode): its tick. Omit where picking isn't offered. */
+  onSelect?: () => void;
+  selected?: boolean;
+  /** Select mode is on: tapping the card ticks it instead of opening it. */
+  selecting?: boolean;
+}
+
+/** The tick in a card's corner: shown on hover, and always while picking. */
+function SelectTick({ selected, onSelect }: { selected?: boolean; onSelect?: () => void }) {
+  const { t } = useTranslation();
+  if (!onSelect) return null;
+  return (
+    <button type="button" className={`lib-check${selected ? ' is-on' : ''}`} role="checkbox" aria-checked={Boolean(selected)}
+      aria-label={t('library.select_video')} title={t('library.select_video')} onClick={e => { e.stopPropagation(); onSelect(); }}>
+      <Check size={15} strokeWidth={3} />
+    </button>
+  );
 }
 
 /**
@@ -233,15 +251,16 @@ function HoverActions({ onPlay, onInfo }: { onPlay?: () => void; onInfo?: () => 
 }
 
 /** A video as a grid card: thumbnail, duration, 2-line title, path, one tag row. */
-export function VideoGridCard({ video, meta, note, onOpen, onPlay, onInfo, onFavorite }: VideoItemProps) {
+export function VideoGridCard({ video, meta, note, onOpen, onPlay, onInfo, onFavorite, onSelect, selected, selecting }: VideoItemProps) {
   const { t } = useTranslation();
   const tagsFor = useVideoTags();
   const duration = formatDuration(video.duration_seconds);
   return (
     // The heart is a sibling of the card button, not inside it: a button can't
     // contain another button.
-    <div className="lib-video-item">
-    <button type="button" className="lib-video" onClick={onOpen}>
+    <div className={`lib-video-item${selected ? ' is-selected' : ''}`} data-sel-id={onSelect ? video.id : undefined}>
+    <SelectTick selected={selected} onSelect={onSelect} />
+    <button type="button" className="lib-video" onClick={selecting && onSelect ? onSelect : onOpen} aria-pressed={selecting ? Boolean(selected) : undefined}>
       <span className="rx-thumb lib-video-thumb">
         {video.thumbnail_path
           ? <img src={`/thumbnails/${video.thumbnail_path}`} alt="" loading="lazy" />
@@ -271,14 +290,15 @@ export function VideoGridCard({ video, meta, note, onOpen, onPlay, onInfo, onFav
 }
 
 /** The same video as a list row: bigger thumbnail, up to two tag rows. */
-export function VideoListRow({ video, meta, note, onOpen, onMenu, onPlay, onInfo, onFavorite }: VideoItemProps) {
+export function VideoListRow({ video, meta, note, onOpen, onMenu, onPlay, onInfo, onFavorite, onSelect, selected, selecting }: VideoItemProps) {
   const { t } = useTranslation();
   const tagsFor = useVideoTags();
   const duration = formatDuration(video.duration_seconds);
   return (
-    <div className="lib-video-row">
+    <div className={`lib-video-row${selected ? ' is-selected' : ''}`} data-sel-id={onSelect ? video.id : undefined}>
+      <SelectTick selected={selected} onSelect={onSelect} />
       <HoverActions onPlay={onPlay} onInfo={onInfo} />
-      <button type="button" className="lib-video-row-main" onClick={onOpen}>
+      <button type="button" className="lib-video-row-main" onClick={selecting && onSelect ? onSelect : onOpen} aria-pressed={selecting ? Boolean(selected) : undefined}>
         <span className="rx-thumb lib-video-row-thumb">
           {video.thumbnail_path
             ? <img src={`/thumbnails/${video.thumbnail_path}`} alt="" loading="lazy" />

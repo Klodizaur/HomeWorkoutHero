@@ -14,4 +14,18 @@ contextBridge.exposeInMainWorld('myFitnessPlan', {
     get: () => ipcRenderer.invoke('sharing-get'),
     set: (enabled) => ipcRenderer.invoke('sharing-set', Boolean(enabled)),
   },
+  /**
+   * A link from the website (homeworkouthero://…) asking the app to show a page.
+   * Only an in-app path is ever passed: the main process builds it, not the link.
+   * Returns a function that stops listening.
+   */
+  /** The daily reminder: show a sample now (Settings → Reminders → Send a test). */
+  reminders: {
+    test: (time) => ipcRenderer.invoke('reminder-test', String(time || '')),
+  },
+  onNavigate: (callback) => {
+    const handler = (_event, to) => { if (typeof to === 'string' && to.startsWith('/')) callback(to); };
+    ipcRenderer.on('navigate', handler);
+    return () => ipcRenderer.removeListener('navigate', handler);
+  },
 });

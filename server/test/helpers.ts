@@ -5,10 +5,15 @@ import multipart from '@fastify/multipart';
 import db, { FIRST_PROFILE_ID } from '../src/db.js';
 import libraryRoutes from '../src/routes/library.js';
 import planRoutes from '../src/routes/plan.js';
+import freePlanRoutes from '../src/routes/freePlans.js';
 import scheduleRoutes from '../src/routes/schedule.js';
 import profileRoutes from '../src/routes/profile.js';
 import profilesRoutes from '../src/routes/profiles.js';
 import settingsRoutes from '../src/routes/settings.js';
+import reminderRoutes from '../src/routes/reminders.js';
+import activityRoutes from '../src/routes/activities.js';
+import externalRoutes from '../src/routes/external.js';
+import categoryRoutes from '../src/routes/categories.js';
 
 /** A folder inside this test file's temp directory — never anywhere real. */
 export function tempFolder(name: string): string {
@@ -26,10 +31,15 @@ export async function buildTestApp(): Promise<FastifyInstance> {
   app.register(multipart);
   app.register(libraryRoutes, { prefix: '/api/library' });
   app.register(planRoutes, { prefix: '/api/plan' });
+  app.register(freePlanRoutes, { prefix: '/api/free-plans' });
   app.register(scheduleRoutes, { prefix: '/api/schedule' });
   app.register(profileRoutes, { prefix: '/api/profile' });
   app.register(profilesRoutes, { prefix: '/api/profiles' });
   app.register(settingsRoutes, { prefix: '/api/settings' });
+  app.register(reminderRoutes, { prefix: '/api/reminders' });
+  app.register(activityRoutes, { prefix: '/api/activities' });
+  app.register(externalRoutes, { prefix: '/api/external' });
+  app.register(categoryRoutes, { prefix: '/api/categories' });
   await app.ready();
   return app;
 }
@@ -45,7 +55,7 @@ export function as(app: FastifyInstance, cookie?: string) {
     post: (url: string, body: object = {}) => call('POST', url, body),
     put: (url: string, body: object = {}) => call('PUT', url, body),
     patch: (url: string, body: object = {}) => call('PATCH', url, body),
-    delete: (url: string) => call('DELETE', url),
+    delete: (url: string, body?: object) => call('DELETE', url, body),
   };
 }
 
@@ -106,4 +116,19 @@ export function seedVideo(
 export function snapshotDatabase(): Record<string, unknown[]> {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[];
   return Object.fromEntries(tables.map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()]));
+}
+
+/**
+ * A video's tags as one profile sees them: its own where it set any, the
+ * shared row's otherwise (see db.ts). `where` filters on the videos row, v.
+ */
+export function profileTags(where: string, args: unknown[], profileId: string = FIRST_PROFILE_ID): Record<string, any> | undefined {
+  return db.prepare(`
+    SELECT v.id, COALESCE(pv.description, v.description) AS description,
+      COALESCE(pv.equipment, v.equipment) AS equipment, COALESCE(pv.training_type, v.training_type) AS training_type,
+      COALESCE(pv.body_parts, v.body_parts) AS body_parts, COALESCE(pv.intensity, v.intensity) AS intensity,
+      COALESCE(pv.level, v.level) AS level
+    FROM videos v JOIN profile_videos pv ON pv.video_id = v.id AND pv.profile_id = ?
+    WHERE ${where}
+  `).get(profileId, ...args) as Record<string, any> | undefined;
 }

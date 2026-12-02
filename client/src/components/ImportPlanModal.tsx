@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Download, FileJson, FileUp, Upload, X } from 'lucide-react';
 import Modal, { CloseButton } from './modal/Modal';
@@ -7,6 +7,8 @@ type Props = {
   onClose: () => void;
   /** Called once plans have actually been created, so the page can refresh. */
   onImported: (planNames: string[]) => void;
+  /** A plan file picked elsewhere (the CSV picker, say): read straight away. */
+  initialFile?: File | null;
 };
 
 interface ImportReport {
@@ -34,7 +36,7 @@ interface ImportReport {
  * album. The file already records which playlists it draws on, so this is a
  * yes/no question, never a link to go and find.
  */
-export default function ImportPlanModal({ onClose, onImported }: Props) {
+export default function ImportPlanModal({ onClose, onImported, initialFile }: Props) {
   const { t } = useTranslation();
   const fileRef = useRef<any>(null);
   const [fileName, setFileName] = useState('');
@@ -76,6 +78,9 @@ export default function ImportPlanModal({ onClose, onImported }: Props) {
       setBusy(false);
     }
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialFile) void pickFile(initialFile); }, [initialFile]);
+
 
   const doImport = async () => {
     if (!fileRef.current || busy) return;

@@ -72,7 +72,7 @@ if (!(db.pragma("table_info('video_profiles')") as any[]).some((c: any) => c.nam
  * have picked them before, so the profiler may add them where they clearly
  * apply — the only tags it ever writes. Everything else stays the user's.
  */
-const SUGGESTABLE_TYPES = ['Tabata', 'Circuit', 'Calisthenics', 'Treadmill', 'Indoor Cycling', 'Finisher', 'Seniors', 'Dance', 'Aerobics', 'Boxing', 'Walking', 'Barre', 'Body & Mind', 'Kids', 'Quiet', 'Seated', 'Prenatal', 'Postnatal'];
+const SUGGESTABLE_TYPES = ['Tabata', 'Circuit', 'Calisthenics', 'Running', 'Indoor Cycling', 'Finisher', 'Seniors', 'Dance', 'Aerobics', 'Boxing', 'Kickboxing', 'Walking', 'Barre', 'Body & Mind', 'Kids', 'Quiet', 'Seated', 'Prenatal', 'Postnatal'];
 const SUGGESTABLE_BODY_PARTS = ['hips', 'pelvic_floor', 'neck'];
 
 /** Setting key (under the ai_ prefix) that switches the worker on for a profile. */

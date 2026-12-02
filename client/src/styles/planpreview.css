@@ -95,3 +95,116 @@
 
 /* A note (placeholder) day: an icon instead of a thumbnail. */
 .pp-thumb--note { display: flex; align-items: center; justify-content: center; color: var(--t-accent); background: var(--t-tint); }
+
+/* --- Playlist layout (PlanPreviewModal) -------------------------------------
+   The cover and what the plan is on the left, the plan day by day on the right. */
+.md-card:has(.ppx) { width: var(--md-w, 1080px); height: 820px; max-height: 92%; position: relative; }
+.ppx-x { position: absolute; top: 14px; right: 14px; z-index: 3; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--t-ink) 10%, transparent); color: var(--t-ink); cursor: pointer; transition: background-color 0.15s; }
+.ppx-x:hover { background: color-mix(in srgb, var(--t-ink) 18%, transparent); }
+.ppx { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
+.ppx-side { display: flex; flex-direction: column; gap: 10px; padding: 28px 24px; overflow-y: auto; border-right: 1px solid var(--t-border); background: color-mix(in srgb, var(--t-tint) 45%, var(--t-surface)); }
+.ppx-cover { aspect-ratio: 1; width: 100%; border-radius: 18px; overflow: hidden; background: var(--t-tint); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28); animation: ppx-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ppx-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ppx-cover.is-collage { display: grid; gap: 2px; }
+.ppx-cover.is-collage.is-2 { grid-template-columns: 1fr 1fr; }
+.ppx-cover.is-collage.is-3, .ppx-cover.is-collage.is-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.ppx-cover.is-collage.is-3 img:first-child { grid-row: span 2; }
+.ppx-cover-empty { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--t-ink-faint); }
+.ppx-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ppx-badge { padding: 4px 10px; border-radius: 999px; background: var(--t-tint); color: var(--t-ink-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.ppx-badge--kind { background: var(--t-accent); color: #FFFFFF; }
+.ppx-title { margin: 2px 0 0; font-size: 26px; line-height: 1.15; }
+.ppx-meta { font-size: 14px; font-weight: 600; color: var(--t-ink-muted); }
+.ppx-meta--soft { font-weight: 500; font-size: 13px; }
+.ppx-desc { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--t-ink-muted); white-space: pre-line; }
+.ppx-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
+.ppx-progress div { height: 6px; border-radius: 3px; background: var(--t-tint); overflow: hidden; }
+.ppx-progress i { display: block; height: 100%; border-radius: 3px; background: var(--t-accent); }
+.ppx-actions { display: flex; gap: 8px; margin-top: 8px; }
+.ppx-act { height: 42px; min-width: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid var(--t-border); border-radius: 999px; background: var(--t-surface); color: var(--t-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 0.15s, transform 0.12s; }
+.ppx-act:hover { background: var(--t-tint); }
+.ppx-act:active { transform: scale(0.96); }
+.ppx-act--main { flex: 1; padding: 0 18px; border: 0; background: var(--t-btn); color: var(--t-on-btn); }
+.ppx-act--main:hover { background: var(--t-btn); filter: brightness(1.06); }
+.ppx-act--danger:hover { color: var(--t-danger); }
+
+.ppx-list { min-height: 0; overflow-y: auto; padding: 22px 24px 28px; display: flex; flex-direction: column; gap: 18px; }
+.ppx-week { display: flex; flex-direction: column; gap: 8px; }
+.ppx-week-head { display: flex; align-items: baseline; gap: 10px; padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.ppx-week-head em { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--t-ink-muted); }
+.ppx-day { padding: 10px 12px 12px; border-radius: 16px; background: var(--t-surface); border: 1px solid var(--t-border); animation: ppx-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ppx-day.is-done { background: color-mix(in srgb, var(--t-surface) 55%, transparent); }
+.ppx-day-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ppx-day-n { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--t-tint); color: var(--t-accent); font-size: 13px; font-weight: 700; }
+.ppx-day.is-done .ppx-day-n { background: var(--t-success); color: #FFFFFF; }
+.ppx-day-label { flex: 1; font-size: 13px; font-weight: 700; }
+.ppx-day-min { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--t-ink-muted); }
+.ppx-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ppx-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px; border-radius: 10px; transition: background-color 0.15s; }
+.ppx-row:hover { background: color-mix(in srgb, var(--t-ink) 5%, transparent); }
+.ppx-thumb { position: relative; width: 112px; aspect-ratio: 16 / 9; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: var(--t-tint); }
+.ppx-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ppx-thumb--note { display: flex; align-items: center; justify-content: center; color: var(--t-accent); background: color-mix(in srgb, var(--t-accent) 12%, var(--t-tint)); }
+.ppx-row--placeholder .ppx-thumb--note { background: transparent; border: 1.5px dashed var(--t-border-dashed); color: var(--t-ink-muted); }
+.ppx-dur { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 5px; background: var(--t-video-chip); color: #FFFFFF; font-size: 10px; font-weight: 700; line-height: 1.5; }
+.ppx-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ppx-row-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--t-accent); }
+.ppx-row-title { font-size: 14px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes ppx-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 767px) {
+  .md-card:has(.ppx) { height: auto; }
+  .ppx { display: block; overflow-y: auto; }
+  .ppx-side { border-right: 0; padding: 18px 16px 8px; overflow: visible; background: none; }
+  .ppx-cover { width: 62%; margin: 0 auto; }
+  .ppx-title { font-size: 22px; }
+  .ppx-list { overflow: visible; padding: 8px 12px 20px; }
+  .ppx-thumb { width: 96px; }
+}
+@media (prefers-reduced-motion: reduce) { .ppx-cover, .ppx-day { animation: none; } }
+/* Room for the close button beside the first week's heading. */
+.ppx-list > .ppx-week:first-child .ppx-week-head { min-height: 40px; align-items: center; padding-right: 52px; }
+.ppx-list { padding-top: 14px; }
+@media (max-width: 767px) { .ppx-side { padding-top: 58px; } }
+/* Smaller thumbnails: more of the plan in view. */
+.ppx-thumb { width: 84px; border-radius: 7px; }
+.ppx-row { gap: 10px; padding: 3px 4px; }
+.ppx-row-title { font-size: 13px; }
+.ppx-thumb--note svg { width: 17px; height: 17px; }
+@media (max-width: 767px) { .ppx-thumb { width: 76px; } }
+/* A long description scrolls the column; nothing in it gets squashed (the cover stays square). */
+.ppx-side > * { flex-shrink: 0; }
+
+/* Change cover, over the preview's cover (PlanPreviewModal). */
+.ppx-cover-wrap { position: relative; flex-shrink: 0; }
+.ppx-cover-change { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 6px); display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(20, 8, 4, 0.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; opacity: 0; transition: opacity 0.18s, transform 0.18s, background-color 0.15s; }
+.ppx-cover-change:hover { background: rgba(20, 8, 4, 0.86); }
+.ppx-cover-wrap:hover .ppx-cover-change, .ppx-cover-change:focus-visible { opacity: 1; transform: translate(-50%, 0); }
+@media (hover: none) { .ppx-cover-change { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 767px) { .ppx-cover-wrap { width: 62%; margin: 0 auto; } .ppx-cover-wrap .ppx-cover { width: 100%; } }
+
+/* Who made a video, under its title (YouTube). */
+.ppx-row-by { font-size: 11.5px; font-weight: 600; color: var(--t-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The plan's actions stay pinned to the bottom of the cover column while
+   it scrolls; the bar below starts the plan, under its own small label. */
+.ppx-side:has(.ppx-actions--pinned) { padding-bottom: 0; }
+.ppx-actions--pinned { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 14px 0 22px; background: color-mix(in srgb, var(--t-tint) 45%, var(--t-surface)); }
+.ppx-actions--pinned::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--t-tint) 45%, var(--t-surface))); pointer-events: none; }
+.ppx-start { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ppx-start-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--t-accent); }
+.ppx-start-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ppx-start-row .pp-date { flex: 1 1 150px; }
+@media (max-width: 767px) {
+  .ppx-side:has(.ppx-actions--pinned) { padding-bottom: 8px; }
+  .ppx-actions--pinned { position: static; background: none; padding: 6px 0 4px; }
+  .ppx-actions--pinned::before { display: none; }
+  /* The ✕ floats in the top-right corner as the sheet scrolls: the row of
+     actions leaves room for it, so Delete never ends up under it, and the ✕
+     is solid, so nothing reads through it. */
+  .ppx-actions--pinned { padding-right: 52px; }
+  .ppx-x { background: var(--t-surface); border: 1px solid var(--t-border); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+  .ppx-x:hover { background: var(--t-tint); }
+  .ppx-start-row { flex-wrap: wrap; }
+  .ppx-start-row .pp-foot-btn--primary { flex: 1 1 100%; }
+}

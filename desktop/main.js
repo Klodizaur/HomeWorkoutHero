@@ -26,7 +26,7 @@
  */
 
 const {
-  app, BrowserWindow, Tray, Menu, nativeImage, dialog, shell, utilityProcess, ipcMain, clipboard,
+  app, BrowserWindow, Tray, Menu, nativeImage, dialog, shell, utilityProcess, ipcMain, clipboard, Notification,
 } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
@@ -77,6 +77,48 @@ const TRAY_ICON = path.join(__dirname, 'assets', 'tray-icon.png');
 // --- State -------------------------------------------------------------------
 let tray = null;
 let mainWindow = null;
+
+// --- Links from the website --------------------------------------------------
+// homeworkouthero://plan/<slug> opens that free plan's preview in the app, one
+// click from adding it: the website's "Add to Home Workout Hero" button. The
+// scheme is registered with the system below (and in electron-builder.yml for
+// macOS, which reads it from the app's Info.plist).
+const LINK_SCHEME = 'homeworkouthero';
+/** Where a link asked to go, kept until the window exists to go there. */
+let pendingPath = '';
+
+/** The app path a link points at, or '' for anything that isn't one of ours. */
+function linkPath(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith(LINK_SCHEME + '://')) return '';
+  try {
+    const url = new URL(raw);
+    // homeworkouthero://plan/<slug>: the "host" is the kind, the path the slug.
+    const slug = url.pathname.replace(/^\/+|\/+$/g, '');
+    if (url.hostname === 'plan' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 100) {
+      return 'plans?free=' + slug;
+    }
+  } catch (e) { /* not a URL */ }
+  return '';
+}
+
+/** Bring the app forward on the page a link asked for. */
+function openLink(raw) {
+  const target = linkPath(raw);
+  if (!target) return;
+  log('Opening link:', raw);
+  if (serverState === 'running' && mainWindow) {
+    openApp();
+    // In-app navigation: no reload, so whoever is signed in stays signed in.
+    mainWindow.webContents.send('navigate', '/' + target);
+    return;
+  }
+  pendingPath = target;
+  if (serverState === 'running') openApp();
+  // Otherwise the server is still starting; openApp() picks pendingPath up.
+}
+
+/** A link handed over on the command line (Windows and Linux open links this way). */
+const linkFromArgs = (argv) => (argv || []).find(arg => typeof arg === 'string' && arg.startsWith(LINK_SCHEME + '://')) || '';
 let devProc = null;          // DEV: `npm run dev` child (process group)
 let serverChild = null;      // PACKAGED: utilityProcess running the compiled server
 let serverState = 'stopped'; // 'stopped' | 'starting' | 'running'
@@ -696,9 +738,16 @@ function openApp() {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
+    // A link that came in while the server was (re)starting.
+    if (pendingPath) {
+      mainWindow.webContents.send('navigate', '/' + pendingPath);
+      pendingPath = '';
+    }
     return;
   }
-  const url = currentUrl();
+  // A link that arrived before there was a window opens straight on its page.
+  const url = pendingPath ? currentUrl().replace(/\/$/, '') + '/' + pendingPath : currentUrl();
+  pendingPath = '';
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -710,6 +759,12 @@ function openApp() {
       nodeIntegration: false,
       preload: path.join(__dirname, 'preload.js'),
     },
+  });
+  // Links that open a new tab (a playlist on YouTube, the guide, a creator's
+  // channel) go to the person's own browser, not a bare window inside the app.
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:\/\//i.test(target)) shell.openExternal(target);
+    return { action: 'deny' };
   });
   log('Loading window:', url);
   mainWindow.loadURL(url);
@@ -861,6 +916,80 @@ async function quitApp() {
   app.quit();
 }
 
+// --- Daily reminder ------------------------------------------------------------
+// One gentle nudge a day: "You've got a workout today", or "I miss you" after a
+// few quiet days. The server decides what's due for each profile and when (see
+// server/src/routes/reminders.ts); this only asks every few minutes and shows
+// what comes back. It works while the app runs, which includes sitting in the tray.
+const REMINDER_EVERY_MS = 5 * 60 * 1000;
+let reminderTimer = null;
+const shownReminders = new Set(); // keep a reference, or a click can be lost to GC
+
+function serverBase() {
+  const port = isPackaged ? currentPort : DEV_PORT;
+  return port ? `http://127.0.0.1:${port}` : null;
+}
+
+function getJson(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 15000 }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => {
+        if (res.statusCode !== 200) return resolve(null);
+        try { resolve(JSON.parse(body)); } catch (e) { resolve(null); }
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+function showReminder({ title, body }) {
+  if (!Notification.isSupported()) return;
+  const note = new Notification({ title, body, silent: false });
+  shownReminders.add(note);
+  const forget = () => shownReminders.delete(note);
+  note.on('click', () => {
+    forget();
+    if (serverState !== 'running') return;
+    openApp();
+    if (mainWindow) mainWindow.webContents.send('navigate', '/');
+  });
+  note.on('close', forget);
+  note.show();
+}
+
+async function checkReminders() {
+  const base = serverBase();
+  if (serverState !== 'running' || !base) return;
+  const data = await getJson(`${base}/api/reminders/due?lang=${encodeURIComponent(app.getLocale())}`);
+  for (const reminder of (data && Array.isArray(data.reminders) ? data.reminders : [])) {
+    if (reminder && typeof reminder.title === 'string' && typeof reminder.body === 'string') {
+      log('Reminder:', reminder.kind);
+      showReminder(reminder);
+    }
+  }
+}
+
+function startReminders() {
+  if (reminderTimer || SELFTEST) return;
+  // A first look shortly after launch, then every few minutes.
+  setTimeout(checkReminders, 60 * 1000);
+  reminderTimer = setInterval(checkReminders, REMINDER_EVERY_MS);
+}
+
+// Settings' "Send a test": shows a sample right away, so you can see (and on
+// macOS, allow) notifications before the real one is due.
+ipcMain.handle('reminder-test', async (_event, time) => {
+  if (!Notification.isSupported()) return false;
+  const base = serverBase();
+  const sample = base && await getJson(`${base}/api/reminders/sample?lang=${encodeURIComponent(app.getLocale())}&time=${encodeURIComponent(String(time || ''))}`);
+  showReminder(sample && sample.title ? sample : { title: 'HomeWorkoutHero', body: 'Reminders are on.' });
+  return true;
+});
+
 // --- App lifecycle -----------------------------------------------------------
 // Single-instance lock: a second launch focuses the existing window instead of
 // starting a second server.
@@ -868,9 +997,34 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => openApp());
+  // A second launch is how Windows (and Linux) deliver a link while the app is
+  // already running: the link is in its arguments.
+  app.on('second-instance', (_event, argv) => {
+    const link = linkFromArgs(argv);
+    if (link) openLink(link); else openApp();
+  });
+
+  // macOS delivers links here, possibly before the app is ready.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openLink(url);
+  });
+
+  // Register the scheme. In development Electron runs this script through its
+  // own binary, so the script has to be named for the link to come back here.
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
+    } else {
+      app.setAsDefaultProtocolClient(LINK_SCHEME);
+    }
+  } catch (e) { /* registration is a convenience; the app works without it */ }
+
+  // Opened by a link from scratch (Windows, Linux): remember where to go.
+  { const first = linkFromArgs(process.argv); if (first) pendingPath = linkPath(first); }
 
   app.whenReady().then(async () => {
+    if (process.platform === 'win32') { try { app.setAppUserModelId('com.bigdeckit.myfitnessplan'); } catch (e) { /* ignore */ } }
     if (isPackaged) {
       try { logStream = fs.createWriteStream(path.join(app.getPath('userData'), 'desktop.log'), { flags: 'a' }); }
       catch (e) { /* ignore */ }
@@ -888,6 +1042,7 @@ if (!gotLock) {
     updateTray();
 
     await startServer();
+    startReminders();
 
     if (SELFTEST) {
       log('SELFTEST: verifying UI + same-origin API...');

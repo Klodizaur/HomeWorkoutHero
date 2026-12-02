@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { profileStore } from './profileStorage';
 
 export type MatchMode = 'any' | 'all';
 
@@ -48,7 +49,7 @@ export function matchesLength(seconds: number | null | undefined, range: LengthR
 export function useFilterMatchMode(): [MatchMode, (mode: MatchMode) => void] {
   const [mode, setMode] = useState<MatchMode>(() => {
     try {
-      return localStorage.getItem(STORAGE_KEY) === 'all' ? 'all' : 'any';
+      return profileStore.get(STORAGE_KEY) === 'all' ? 'all' : 'any';
     } catch {
       return 'any';
     }
@@ -56,7 +57,7 @@ export function useFilterMatchMode(): [MatchMode, (mode: MatchMode) => void] {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, mode);
+      profileStore.set(STORAGE_KEY, mode);
     } catch {
       /* localStorage unavailable - keep the choice in memory only */
     }
@@ -234,6 +235,23 @@ function wordMatchesToken(word: string, token: string): boolean {
  * word must match some word across the provided fields (AND semantics, order
  * independent). An empty query always matches.
  */
+/**
+ * What a search looks through for one video: its title and description, and
+ * the names of its training types, body parts and themes as shown — so
+ * "christmas", "spooky cardio" or "nogi" finds videos tagged that way.
+ */
+export function videoSearchFields(
+  video: { filename: string; description?: string | null; training_type?: string[]; body_parts?: string[]; themes?: string[] },
+  labels: { trainingType: (v: string) => string; bodyPart: (v: string) => string; theme: (v: string) => string },
+): Array<string | null | undefined> {
+  return [
+    video.filename, video.description,
+    ...(video.training_type || []).map(labels.trainingType),
+    ...(video.body_parts || []).map(labels.bodyPart),
+    ...(video.themes || []).map(labels.theme),
+  ];
+}
+
 export function matchesQuery(fields: Array<string | null | undefined>, query: string): boolean {
   const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return true;

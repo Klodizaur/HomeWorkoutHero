@@ -7,6 +7,8 @@ export type Video = {
   equipment?: string[];
   training_type?: string[];
   body_parts?: string[];
+  /** Christmas, Halloween, a film or game it's built around (built-in ids or the profile's own). */
+  themes?: string[];
   intensity?: string;
   /** Who it suits: beginner, intermediate, advanced or all. Empty when unknown. */
   level?: string;
@@ -28,6 +30,9 @@ export type Video = {
   external_playlist_id?: string | null;
   /** Album display name, seeded from the playlist and user-editable. */
   external_playlist_title?: string | null;
+  /** YouTube: the channel behind it, for credits. */
+  channel_name?: string | null;
+  channel_url?: string | null;
   /**
    * When the video arrived, as ISO text: a local file's creation date on disk,
    * or when an imported video was added to the app.

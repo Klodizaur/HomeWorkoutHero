@@ -7,6 +7,8 @@
  * in index.ts removes the feature without touching a plan, a video, or the
  * schema.
  */
+import { parseGoal } from '../ai/goalParse.js';
+import { listCustomTags } from '../tags.js';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import db from '../db.js';
 import { AiError, callModel, listModels } from '../ai/provider.js';
@@ -189,7 +191,7 @@ export default async function (fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'No videos to clean.', code: 'empty' });
     }
     try {
-      return reply.send({ job: startCleanJob(videoIds, label) });
+      return reply.send({ job: startCleanJob(request.profileId, videoIds, label) });
     } catch (err) {
       return sendAiError(reply, err);
     }
@@ -207,19 +209,19 @@ export default async function (fastify: FastifyInstance) {
   });
 
   /** Progress for the running (or last finished) clean-up. */
-  fastify.get('/clean-descriptions/status', async (_request, reply) => {
-    return reply.send({ job: getCleanJob() });
+  fastify.get('/clean-descriptions/status', async (request, reply) => {
+    return reply.send({ job: getCleanJob(request.profileId) });
   });
 
   /** Stop after the batch in flight; already-cleaned descriptions are kept. */
-  fastify.post('/clean-descriptions/cancel', async (_request, reply) => {
-    cancelCleanJob();
-    return reply.send({ job: getCleanJob() });
+  fastify.post('/clean-descriptions/cancel', async (request, reply) => {
+    cancelCleanJob(request.profileId);
+    return reply.send({ job: getCleanJob(request.profileId) });
   });
 
   /** Forget a finished job, so its progress panel stops coming back. */
-  fastify.post('/clean-descriptions/dismiss', async (_request, reply) => {
-    dismissCleanJob();
+  fastify.post('/clean-descriptions/dismiss', async (request, reply) => {
+    dismissCleanJob(request.profileId);
     return reply.send({ success: true });
   });
 
@@ -227,6 +229,15 @@ export default async function (fastify: FastifyInstance) {
    * Draft a plan. Returns weeks of video ids for the client to load into the
    * workout builder; nothing is saved until the user saves it there.
    */
+  /** What the goal's own words say (days, rhythm, minutes, styles, kit, themes), to fill the builder's steps. No model call. */
+  fastify.post('/parse-goal', async (request, reply) => {
+    const profileId = requireProfile(request, reply);
+    if (!profileId) return;
+    const text = (request.body as { text?: unknown } | null)?.text;
+    if (typeof text !== 'string') return reply.code(400).send({ error: 'bad_request' });
+    return reply.send(parseGoal(text.slice(0, 2000), listCustomTags(profileId).theme));
+  });
+
   fastify.post('/generate-plan', async (request, reply) => {
     const profileId = requireProfile(request, reply);
     if (!profileId) return;
@@ -248,6 +259,7 @@ export default async function (fastify: FastifyInstance) {
         equipment: knownTags(body?.equipment, 'equipment'),
         trainingTypes: knownTags(body?.trainingTypes, 'training_type'),
         bodyParts: knownTags(body?.bodyParts, 'body_part'),
+        themes: knownTags(body?.themes, 'theme'),
         level: typeof body?.level === 'string' && (VALID_LEVELS as readonly string[]).includes(body.level) ? body.level : '',
         intensity:
           typeof body?.intensity === 'string' &&

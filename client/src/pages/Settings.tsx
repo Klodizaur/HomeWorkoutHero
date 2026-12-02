@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useScanStatus } from '../lib/scanStatus';
 import {
   Check, CircleCheck, Dumbbell, Folder, FolderX, Info, Loader, MonitorSmartphone, Minus, Moon, Palette, Plus, RefreshCw, Sparkles, Users, X,
 } from 'lucide-react';
@@ -12,6 +13,8 @@ import { useProfiles } from '../components/profiles/ProfileGate';
 import { avatarUrl, BackupInfo, BackupPrefs, getMyBackup, saveMyBackup, updateMyProfile, uploadMyPicture } from '../lib/profiles';
 import BackupSection from '../components/profiles/BackupSection';
 import CustomTagsSection from '../components/CustomTagsSection';
+import ActivitiesSection from '../components/ActivitiesSection';
+import CategoriesSection from '../components/CategoriesSection';
 import { PictureError, squarePicture } from '../lib/imageResize';
 import { announceSettingsSaved } from '../lib/settingsEvents';
 import { THEMES } from '../lib/themes';
@@ -74,8 +77,20 @@ export default function Settings() {
   // Mood prompts on/off. Saved the moment it's flipped, like the language; off
   // only hides mood everywhere, it never deletes what was logged.
   const [moodTracking, setMoodTracking] = useState<boolean | null>(null);
+  // The Free plans strip on the Plans page; closing it there turns this off.
+  const [freePlansShown, setFreePlansShown] = useState<boolean | null>(null);
+  // The desktop app's daily reminder (desktop/main.js asks the server what's due).
+  const [reminders, setReminders] = useState<boolean | null>(null);
+  const [reminderTime, setReminderTime] = useState('18:00');
+  const [reminderTested, setReminderTested] = useState(false);
+  const canRemind = Boolean(window.myFitnessPlan?.reminders);
   useEffect(() => {
-    fetch('/api/settings').then(r => r.json()).then(d => setMoodTracking(d?.mood_tracking !== false)).catch(() => {});
+    fetch('/api/settings').then(r => r.json()).then(d => {
+      setMoodTracking(d?.mood_tracking !== false);
+      setFreePlansShown(d?.free_plans_hidden !== true);
+      setReminders(d?.reminders !== false);
+      if (typeof d?.reminder_time === 'string') setReminderTime(d.reminder_time);
+    }).catch(() => {});
   }, []);
   // When the library folder is scanned without pressing Scan. Saved the moment
   // it's picked, like mood tracking.
@@ -109,6 +124,47 @@ export default function Settings() {
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
+
+  const saveReminder = async (patch: { reminders?: boolean; reminder_time?: string }) => {
+    try {
+      const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+      if (!res.ok) throw new Error('failed');
+      return true;
+    } catch {
+      flash(t('settings.failed_save'));
+      return false;
+    }
+  };
+  const changeReminders = async (on: boolean) => {
+    const prev = reminders;
+    setReminders(on);
+    if (!(await saveReminder({ reminders: on }))) setReminders(prev);
+  };
+  const changeReminderTime = (time: string) => {
+    if (!/^\d{2}:\d{2}$/.test(time)) return;
+    setReminderTime(time);
+    saveReminder({ reminder_time: time });
+  };
+  const testReminder = async () => {
+    await window.myFitnessPlan?.reminders?.test(reminderTime);
+    setReminderTested(true);
+  };
+
+  const changeFreePlansShown = async (on: boolean) => {
+    const prev = freePlansShown;
+    setFreePlansShown(on);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ free_plans_hidden: !on }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setFreePlansShown(prev);
+      flash(t('settings.failed_save'));
+    }
+  };
 
   const changeMoodTracking = async (on: boolean) => {
     const prev = moodTracking;
@@ -387,7 +443,26 @@ export default function Settings() {
   const removeDay = () => { if (pattern.length > 1) setPattern(pattern.slice(0, -1)); };
 
   const workoutDays = pattern.filter(v => v === 1).length;
-  const scanPct = scanProgress && scanProgress.total > 0 ? (scanProgress.processed / scanProgress.total) * 100 : null;
+  // A scan of this library that's running anyway (started here before you
+  // left the page, from the Library, or by auto-scan) shows here too, with its
+  // progress, and its result once it ends.
+  const sharedScan = useScanStatus();
+  const otherScan = !scanning && Boolean(sharedScan?.active && sharedScan.mine);
+  const scanShown = scanning || otherScan;
+  const progress: ScanProgress | null = scanning ? scanProgress : otherScan && sharedScan ? sharedScan : null;
+  const scanPct = progress && progress.total > 0 ? (progress.processed / progress.total) * 100 : null;
+  const watchedScan = useRef<number | null>(null);
+  useEffect(() => {
+    if (!sharedScan?.mine) return;
+    if (sharedScan.active && !scanning) { watchedScan.current = sharedScan.id; return; }
+    if (!sharedScan.active && watchedScan.current === sharedScan.id && sharedScan.result) {
+      watchedScan.current = null;
+      const r = sharedScan.result;
+      if (r.error) setScanNote({ text: `Error: ${r.error}`, ok: false });
+      else if (r.skippedCleanup) setScanNote({ text: `${t('settings.found_videos', { count: r.count })} ${t('settings.scan_incomplete')}`, ok: false });
+      else setScanNote({ text: t('settings.found_videos', { count: r.count }), ok: true });
+    }
+  }, [sharedScan, scanning, t]);
 
   return (
     <div className="st">
@@ -433,19 +508,19 @@ export default function Settings() {
                   {canBrowseFolders && (
                     <button type="button" className="st-btn" onClick={handleBrowseDirectory}>{t('settings.browse')}</button>
                   )}
-                  <button type="button" className="st-btn st-btn--primary" onClick={handleSetDirectory} disabled={scanning}>
-                    {scanning ? <Loader size={15} className="st-spin" /> : <RefreshCw size={15} />}
-                    {scanning ? t('settings.scanning') : t('settings.scan')}
+                  <button type="button" className="st-btn st-btn--primary" onClick={handleSetDirectory} disabled={scanShown}>
+                    {scanShown ? <Loader size={15} className="st-spin" /> : <RefreshCw size={15} />}
+                    {scanShown ? t('settings.scanning') : t('settings.scan')}
                   </button>
                 </div>
               </div>
 
-              {scanning && (
+              {scanShown && (
                 <div className="st-scan">
                   <div className="st-scan-head">
                     <span>
-                      {scanProgress && scanProgress.phase === 'processing' && scanProgress.total > 0
-                        ? t('settings.scan_progress', { processed: scanProgress.processed, total: scanProgress.total })
+                      {progress && progress.phase === 'processing' && progress.total > 0
+                        ? t('settings.scan_progress', { processed: progress.processed, total: progress.total })
                         : t('settings.scan_discovering')}
                     </span>
                     {scanPct !== null && <strong>{Math.round(scanPct)}%</strong>}
@@ -455,11 +530,11 @@ export default function Settings() {
                   <div className={`rx-progress st-scan-bar${scanPct === null ? ' is-indeterminate' : ''}`}>
                     <span style={scanPct !== null ? { width: `${scanPct}%` } : undefined} />
                   </div>
-                  {scanProgress?.currentFile && <div className="st-scan-file" title={scanProgress.currentFile}>{scanProgress.currentFile}</div>}
+                  {progress?.currentFile && <div className="st-scan-file" title={progress.currentFile}>{progress.currentFile}</div>}
                 </div>
               )}
 
-              {scanNote && !scanning && (
+              {scanNote && !scanShown && (
                 <div className={`st-note ${scanNote.ok ? 'is-ok' : 'is-bad'}`}>
                   <CircleCheck size={15} />
                   {scanNote.text}
@@ -559,7 +634,51 @@ export default function Settings() {
               )}
             </section>
 
+            <section className="st-card st-card--inline">
+              <header>
+                <h2>{t('settings.free_plans')}</h2>
+                <p>{t('settings.free_plans_msg')}</p>
+              </header>
+              {freePlansShown !== null && (
+                <div className="rx-seg" role="group" aria-label={t('settings.free_plans')}>
+                  <button type="button" className={freePlansShown ? 'is-on' : ''} aria-pressed={freePlansShown} onClick={() => changeFreePlansShown(true)}>{t('settings.mood_on')}</button>
+                  <button type="button" className={!freePlansShown ? 'is-on' : ''} aria-pressed={!freePlansShown} onClick={() => changeFreePlansShown(false)}>{t('settings.mood_off')}</button>
+                </div>
+              )}
+            </section>
+
+            {canRemind && (
+              <section className="st-card st-remind">
+                <div className="st-remind-top">
+                  <header>
+                    <h2>{t('settings.reminders')}</h2>
+                    <p>{t('settings.reminders_msg')}</p>
+                  </header>
+                  {reminders !== null && (
+                    <div className="rx-seg" role="group" aria-label={t('settings.reminders')}>
+                      <button type="button" className={reminders ? 'is-on' : ''} aria-pressed={reminders} onClick={() => changeReminders(true)}>{t('settings.mood_on')}</button>
+                      <button type="button" className={!reminders ? 'is-on' : ''} aria-pressed={!reminders} onClick={() => changeReminders(false)}>{t('settings.mood_off')}</button>
+                    </div>
+                  )}
+                </div>
+                <div className={`st-remind-more${reminders ? ' is-open' : ''}`} aria-hidden={!reminders}>
+                  <div>
+                    <div className="st-remind-row">
+                      <label className="st-remind-time">
+                        <span>{t('settings.reminder_time')}</span>
+                        <input type="time" value={reminderTime} step={300} tabIndex={reminders ? 0 : -1} onChange={e => changeReminderTime(e.target.value)} />
+                      </label>
+                      <button type="button" className="rx-btn" tabIndex={reminders ? 0 : -1} onClick={testReminder}>{t('settings.reminder_test')}</button>
+                    </div>
+                    <p className="st-remind-note">{t(reminderTested ? 'settings.reminder_tested' : 'settings.reminder_note')}</p>
+                  </div>
+                </div>
+              </section>
+            )}
+
             <CustomTagsSection />
+            <ActivitiesSection />
+            <CategoriesSection />
           </div>
         )}
 

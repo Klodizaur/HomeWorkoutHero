@@ -40,11 +40,14 @@ import {
  * suits. They are stored together on a video (mirrors server/src/tags.ts).
  */
 export const TRAINING_TYPE_GROUPS = {
-  type: ['HIIT', 'Tabata', 'Circuit', 'Cardio', 'Dance', 'Aerobics', 'Boxing', 'Walking', 'Treadmill', 'Indoor Cycling', 'Strength', 'Functional Strength Training', 'Calisthenics', 'Pilates', 'Barre', 'Yoga', 'Mobility', 'Stretching', 'Body & Mind', 'Kids'],
+  type: ['HIIT', 'Tabata', 'Circuit', 'Bootcamp', 'Cardio', 'Dance', 'Aerobics', 'Boxing', 'Kickboxing', 'Walking', 'Running', 'Indoor Cycling', 'Strength', 'Functional Strength Training', 'Calisthenics', 'Pilates', 'Barre', 'Yoga', 'Mobility', 'Stretching', 'Flexibility', 'Body & Mind'],
   part: ['Warmup', 'Finisher', 'Cooldown'],
-  suits: ['Standing', 'No Jumping', 'Quiet', 'Seated', 'Period-Friendly', 'Prenatal', 'Postnatal', 'Seniors'],
+  suits: ['Kids', 'Standing', 'No Jumping', 'Quiet', 'Seated', 'Period-Friendly', 'Prenatal', 'Postnatal', 'Seniors'],
 } as const;
 export type TrainingTypeGroup = keyof typeof TRAINING_TYPE_GROUPS;
+
+/** Themes: a season or holiday, or a film, show or game a workout is built around. Their own kind (mirrors server/src/tags.ts). */
+export const THEMES = ['christmas', 'halloween', 'easter', 'valentines', 'new_year', 'summer', 'winter', 'movies', 'video_games'] as const;
 
 export const TRAINING_TYPES = [
   ...TRAINING_TYPE_GROUPS.type,
@@ -83,6 +86,7 @@ export function TrainingTypeIcon({ type }: { type: string }) {
     case 'Cooldown':
       return <MoonIcon style={{ width: 18, height: 18 }} />;
     case 'Stretching':
+    case 'Flexibility':
       return <ArrowsPointingOutIcon style={{ width: 18, height: 18 }} />;
     case 'Standing':
       return <ArrowUpIcon style={{ width: 18, height: 18 }} />;
@@ -93,6 +97,7 @@ export function TrainingTypeIcon({ type }: { type: string }) {
     case 'Tabata':
       return <ClockIcon style={{ width: 18, height: 18 }} />;
     case 'Circuit':
+    case 'Bootcamp':
       return <ArrowPathIcon style={{ width: 18, height: 18 }} />;
     case 'Calisthenics':
       return <ArrowUpCircleIcon style={{ width: 18, height: 18 }} />;
@@ -109,8 +114,10 @@ export function TrainingTypeIcon({ type }: { type: string }) {
     case 'Aerobics':
       return <ArrowTrendingUpIcon style={{ width: 18, height: 18 }} />;
     case 'Boxing':
+    case 'Kickboxing':
       return <HandRaisedIcon style={{ width: 18, height: 18 }} />;
     case 'Walking':
+    case 'Running':
       return <MapPinIcon style={{ width: 18, height: 18 }} />;
     case 'Barre':
       return <StarIcon style={{ width: 18, height: 18 }} />;
@@ -256,4 +263,23 @@ export function IntensityIcon({ level }: { level: string }) {
 
 export function prettyLabel(s: string) {
   return s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+/** Body parts that belong to a half of the body: picking one picks that half too. */
+export const BODY_PART_HALF: Record<string, 'upper_body' | 'lower_body'> = {
+  arms: 'upper_body', shoulders: 'upper_body', chest: 'upper_body',
+  legs: 'lower_body', glutes: 'lower_body', hips: 'lower_body',
+};
+
+/**
+ * Picking body parts the way people mean them: arms means upper body as well,
+ * legs or glutes lower body. Only ever adds: taking arms off leaves upper body.
+ */
+export function pickBodyParts(prev: string[], next: string[]): string[] {
+  const out = [...next];
+  for (const part of next.filter(v => !prev.includes(v))) {
+    const half = BODY_PART_HALF[part];
+    if (half && !out.includes(half)) out.push(half);
+  }
+  return out;
 }

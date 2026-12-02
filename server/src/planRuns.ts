@@ -5,6 +5,7 @@
  */
 import { nanoid } from 'nanoid';
 import db from './db.js';
+import { dayDone } from './dayItems.js';
 
 function parseIds(raw: string | null): string[] {
   try {
@@ -23,7 +24,7 @@ function parseIds(raw: string | null): string[] {
  * all of its videos are marked.
  */
 export function isPlanComplete(planId: string): { complete: boolean; workoutCount: number } {
-  const workouts = db.prepare('SELECT id, video_ids FROM workouts WHERE plan_id = ?').all(planId) as { id: string; video_ids: string | null }[];
+  const workouts = db.prepare('SELECT id, name, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items FROM workouts WHERE plan_id = ?').all(planId) as any[];
   if (workouts.length === 0) return { complete: false, workoutCount: 0 };
 
   const marks = db.prepare(`
@@ -33,11 +34,7 @@ export function isPlanComplete(planId: string): { complete: boolean; workoutCoun
   const dayMarks = new Set(marks.filter(h => !h.video_id).map(h => h.workout_id));
   const videoMarks = new Set(marks.filter(h => h.video_id).map(h => `${h.workout_id}:${h.video_id}`));
 
-  const complete = workouts.every(w => {
-    if (dayMarks.has(w.id)) return true;
-    const ids = parseIds(w.video_ids);
-    return ids.length > 0 && ids.every(vid => videoMarks.has(`${w.id}:${vid}`));
-  });
+  const complete = workouts.every(w => dayDone(w, dayMarks, videoMarks));
   return { complete, workoutCount: workouts.length };
 }
 

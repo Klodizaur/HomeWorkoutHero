@@ -23,6 +23,12 @@ import { appVersion } from '../version.js';
 import { ownsPlan, profileHook, PROFILE_VIDEOS } from '../profiles.js';
 import { copyPlanTo } from '../planCopy.js';
 import { isPlanComplete, startNewRun } from '../planRuns.js';
+import { backfillYoutubeThumbnails } from './external.js';
+import { endTakeItEasy } from '../takeItEasy.js';
+import { parseActivity } from '../activities.js';
+import { fillChannelsWithin } from '../channels.js';
+import { deletePlans, undoDelete } from '../planTrash.js';
+import { cleanItems, dayItems, itemColumns } from '../dayItems.js';
 
 function isSkip(cell: string): boolean {
   const t = cell.trim();
@@ -177,7 +183,7 @@ function parseRowFormat(records: string[][]): Session[] {
 }
 
 /** A day as the plan builder sends it: videos, or a placeholder's text. */
-interface BuilderDayInput { name: string; videoIds: string[]; workoutId?: string; placeholder?: boolean; minutes?: number | null; kind?: string | null }
+interface BuilderDayInput { name: string; videoIds: string[]; workoutId?: string; placeholder?: boolean; minutes?: number | null; kind?: string | null; activity?: string | null; activityName?: string | null; items?: unknown }
 
 const MAX_PLACEHOLDER_TEXT = 200;
 
@@ -185,16 +191,36 @@ const MAX_PLACEHOLDER_TEXT = 200;
  * The days worth saving: those with videos, and placeholder days with text
  * (a day to fill in later). A placeholder carries no videos; its text is its name.
  */
-function keptDays(raw: unknown): BuilderDayInput[] {
+function keptDays(raw: unknown, profileId: string): BuilderDayInput[] {
+  const activity = (v: unknown) => parseActivity(v, profileId);
   if (!Array.isArray(raw)) return [];
   const out: BuilderDayInput[] = [];
   for (const day of raw as BuilderDayInput[]) {
+    // The builder sends a day as its items in order (videos, activities, placeholders).
+    if (day && Array.isArray(day.items)) {
+      const items = cleanItems(day.items, parseMinutes, activity);
+      if (items.length === 0) continue;
+      const cols = itemColumns(items, typeof day.name === 'string' ? day.name : '');
+      out.push({
+        name: cols.name, videoIds: cols.videoIds, workoutId: day.workoutId, placeholder: Boolean(cols.placeholder),
+        minutes: cols.minutes, kind: cols.kind, activity: cols.activity, activityName: null, items: cols.items,
+      });
+      continue;
+    }
     if (!day || !Array.isArray(day.videoIds)) continue;
     if (day.placeholder) {
       const text = typeof day.name === 'string' ? day.name.trim().slice(0, MAX_PLACEHOLDER_TEXT) : '';
-      if (text) out.push({ name: text, videoIds: [], workoutId: day.workoutId, placeholder: true, minutes: parseMinutes(day.minutes), kind: parsePlaceholderKind(day.kind) });
+      if (text) {
+        const kind = parsePlaceholderKind(day.kind);
+        // Which activity it is (swimming…), for activity days only.
+        out.push({ name: text, videoIds: [], workoutId: day.workoutId, placeholder: true, minutes: parseMinutes(day.minutes), kind, activity: kind === 'activity' ? activity(day.activity) : null });
+      }
     } else if (day.videoIds.length > 0) {
-      out.push({ ...day, placeholder: false, minutes: null, kind: null });
+      // An activity can sit alongside the videos ("Swimming" + a stretch video).
+      const activityName = typeof day.activityName === 'string' ? day.activityName.trim().slice(0, MAX_PLACEHOLDER_TEXT) : '';
+      out.push(activityName
+        ? { ...day, placeholder: false, kind: null, activityName, minutes: parseMinutes(day.minutes), activity: activity(day.activity) }
+        : { ...day, placeholder: false, minutes: null, kind: null, activity: null, activityName: null });
     }
   }
   return out;
@@ -219,6 +245,10 @@ export default async function (fastify: FastifyInstance) {
     if (!data) return reply.code(400).send({ error: 'No file uploaded' });
 
     const fileContent = await data.toBuffer();
+    // A plan file (JSON) isn't a spreadsheet: reading it as one makes a broken plan.
+    if (/\.json$/i.test(data.filename) || /^\s*[{[]/.test(fileContent.subarray(0, 64).toString('utf8'))) {
+      return reply.code(400).send({ error: 'This is a plan file: use Import from JSON', code: 'plan_file' });
+    }
     const isTsv = data.filename.endsWith('.tsv');
 
     let records: string[][];
@@ -277,7 +307,7 @@ export default async function (fastify: FastifyInstance) {
 
   fastify.post('/create', async (request, reply) => {
     const body = request.body as { name?: string; startDate?: string; category?: string; description?: string; workoutPattern?: number[]; days?: BuilderDayInput[] };
-    const days = keptDays(body.days);
+    const days = keptDays(body.days, request.profileId!);
     if (!days.length) {
       return reply.code(400).send({ error: 'No workouts provided' });
     }
@@ -294,10 +324,10 @@ export default async function (fastify: FastifyInstance) {
         'INSERT INTO workout_plans (id, profile_id, name, is_active, start_date, category, description, workout_pattern) VALUES (?, ?, ?, 0, ?, ?, ?, ?)'
       ).run(planId, request.profileId, planName, startDate, category, description, pattern);
       const insertStmt = db.prepare(
-        'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       );
       days.forEach((day, index) => {
-        insertStmt.run(nanoid(), planId, day.name || `Day ${index + 1}`, index, JSON.stringify(day.videoIds), day.placeholder ? 1 : 0, day.minutes ?? null, day.kind ?? null);
+        insertStmt.run(nanoid(), planId, day.name || `Day ${index + 1}`, index, JSON.stringify(day.videoIds), day.placeholder ? 1 : 0, day.minutes ?? null, day.kind ?? null, day.activity ?? null, day.activityName ?? null, (day.items as string | undefined) ?? null);
       });
     })();
 
@@ -307,7 +337,7 @@ export default async function (fastify: FastifyInstance) {
   fastify.put('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { name?: string; startDate?: string; category?: string; description?: string; workoutPattern?: number[]; days?: BuilderDayInput[] };
-    const days = keptDays(body.days);
+    const days = keptDays(body.days, request.profileId!);
     if (!days.length) {
       return reply.code(400).send({ error: 'No workouts provided' });
     }
@@ -368,10 +398,10 @@ export default async function (fastify: FastifyInstance) {
       };
 
       const updateWorkout = db.prepare(
-        'UPDATE workouts SET name = ?, sequence_order = ?, video_ids = ?, placeholder = ?, placeholder_minutes = ?, placeholder_kind = ? WHERE id = ?'
+        'UPDATE workouts SET name = ?, sequence_order = ?, video_ids = ?, placeholder = ?, placeholder_minutes = ?, placeholder_kind = ?, activity = ?, activity_name = ?, items = ? WHERE id = ?'
       );
       const insertWorkout = db.prepare(
-        'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       );
       const addDayMark = db.prepare(
         'INSERT INTO history (id, workout_id, video_id) VALUES (?, ?, NULL)'
@@ -389,7 +419,7 @@ export default async function (fastify: FastifyInstance) {
         // A fresh day, or an id that isn't this plan's (or was already used by
         // an earlier day in this save): a new row with no progress.
         if (!previous || kept.has(previous.id)) {
-          insertWorkout.run(nanoid(), id, name, index, videoIds, day.placeholder ? 1 : 0, day.minutes ?? null, day.kind ?? null);
+          insertWorkout.run(nanoid(), id, name, index, videoIds, day.placeholder ? 1 : 0, day.minutes ?? null, day.kind ?? null, day.activity ?? null, day.activityName ?? null, (day.items as string | undefined) ?? null);
           return;
         }
 
@@ -398,7 +428,10 @@ export default async function (fastify: FastifyInstance) {
         // Finished before the edit, and the new contents wouldn't read as
         // finished on their own (a video was swapped or added): pin it with a
         // whole-day mark so it stays done.
-        if (wasFinished(previous) && !dayMarked.has(previous.id)) {
+        // An activity or placeholder added to a finished day is new, and open;
+        // only a change to its videos needs the pin.
+        const videosStillTicked = day.videoIds.length > 0 && day.videoIds.every(v => videoMarked.has(`${previous.id}:${v}`));
+        if (wasFinished(previous) && !dayMarked.has(previous.id) && !(day.items && videosStillTicked)) {
           addDayMark.run(nanoid(), previous.id);
         }
 
@@ -411,7 +444,7 @@ export default async function (fastify: FastifyInstance) {
           }
         }
 
-        updateWorkout.run(name, index, videoIds, day.placeholder ? 1 : 0, day.minutes ?? null, day.kind ?? null, previous.id);
+        updateWorkout.run(name, index, videoIds, day.placeholder ? 1 : 0, day.minutes ?? null, day.kind ?? null, day.activity ?? null, day.activityName ?? null, (day.items as string | undefined) ?? null, previous.id);
       });
 
       // Days that didn't come back were removed in the builder. Their ticks go
@@ -437,7 +470,7 @@ export default async function (fastify: FastifyInstance) {
       slot: plan.is_active === ACTIVE_EXTRA ? 'extra' : 'main',
       plan,
       workouts: db.prepare(
-        'SELECT id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC'
+        'SELECT id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC'
       ).all(plan.id),
     }));
     const main = withWorkouts.find(entry => entry.slot === 'main') || null;
@@ -453,13 +486,14 @@ export default async function (fastify: FastifyInstance) {
     // Active plans first (main, then extra), then newest uploads. Each plan is
     // enriched with its workout count and the union of equipment tags across its videos.
     const plans = db.prepare(`
-      SELECT * FROM workout_plans WHERE profile_id = ?
+      SELECT * FROM workout_plans WHERE profile_id = ? AND COALESCE(is_break, 0) = 0
       ORDER BY (CASE is_active WHEN ${ACTIVE_MAIN} THEN 0 WHEN ${ACTIVE_EXTRA} THEN 1 ELSE 2 END), uploaded_at DESC
     `).all(request.profileId) as any[];
     const workouts = db.prepare(
-      'SELECT plan_id, video_ids FROM workouts WHERE plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?)'
+      'SELECT plan_id, video_ids FROM workouts WHERE plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?) ORDER BY plan_id, sequence_order'
     ).all(request.profileId) as { plan_id: string; video_ids: string | null }[];
-    const videos = db.prepare('SELECT id, equipment, source FROM videos').all() as { id: string; equipment: string | null; source: string | null }[];
+    const videos = db.prepare('SELECT id, equipment, source, thumbnail_path FROM videos').all() as { id: string; equipment: string | null; source: string | null; thumbnail_path: string | null }[];
+    const thumbByVideo = new Map(videos.filter(v => v.thumbnail_path).map(v => [v.id, v.thumbnail_path as string]));
 
     const equipmentByVideo = new Map<string, string[]>();
     for (const v of videos) {
@@ -484,6 +518,9 @@ export default async function (fastify: FastifyInstance) {
     const enriched = plans.map(plan => {
       const planWorkouts = workouts.filter(w => w.plan_id === plan.id);
       const equipmentSet = new Set<string>();
+      // The plan's first few video pictures, in plan order: its cover as a
+      // collage when it has no picture of its own.
+      const thumbs: string[] = [];
       let hasExternal = false;
       for (const w of planWorkouts) {
         let videoIds: string[] = [];
@@ -494,6 +531,8 @@ export default async function (fastify: FastifyInstance) {
         for (const vid of videoIds) {
           for (const eq of equipmentByVideo.get(vid) || []) equipmentSet.add(eq);
           if (externalVideoIds.has(vid)) hasExternal = true;
+          const thumb = thumbByVideo.get(vid);
+          if (thumb && thumbs.length < 4 && !thumbs.includes(thumb)) thumbs.push(thumb);
         }
       }
       return {
@@ -502,6 +541,7 @@ export default async function (fastify: FastifyInstance) {
         equipment: Array.from(equipmentSet),
         has_external: hasExternal,
         completion_count: finishes.get(plan.id) || 0,
+        preview_thumbs: thumbs,
       };
     });
 
@@ -515,8 +555,8 @@ export default async function (fastify: FastifyInstance) {
       return reply.code(404).send({ error: 'Plan not found' });
     }
     const workouts = db.prepare(
-      'SELECT id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC'
-    ).all(id) as { id: string; name: string; sequence_order: number; video_ids: string | null; placeholder: number; placeholder_minutes: number | null; placeholder_kind: string | null }[];
+      'SELECT id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC'
+    ).all(id) as { id: string; name: string; sequence_order: number; video_ids: string | null; placeholder: number; placeholder_minutes: number | null; placeholder_kind: string | null; activity: string | null; activity_name: string | null; items: string | null }[];
 
     // Every video the plan uses, resolved once so the plan details view doesn't
     // have to fetch and filter the whole library. Returned two ways: attached to
@@ -535,10 +575,12 @@ export default async function (fastify: FastifyInstance) {
       }
     });
 
+    // Who made the YouTube ones, for the credits (looked up once, briefly).
+    await fillChannelsWithin(orderedIds, 2500);
     const videoRows = orderedIds.length
       ? db.prepare(
           `SELECT id, filename, relative_path, thumbnail_path, description, equipment, training_type,
-                  body_parts, intensity, duration_seconds, source, external_id, external_url
+                  body_parts, intensity, duration_seconds, source, external_id, external_url, channel_name, channel_url
            FROM ${PROFILE_VIDEOS} AS videos WHERE id IN (${orderedIds.map(() => '?').join(', ')})`
         ).all(request.profileId, ...orderedIds) as any[]
       : [];
@@ -564,8 +606,13 @@ export default async function (fastify: FastifyInstance) {
       name: workout.name,
       sequence_order: workout.sequence_order,
       placeholder: Boolean(workout.placeholder),
-      minutes: workout.placeholder ? workout.placeholder_minutes ?? null : null,
+      minutes: workout.placeholder || workout.activity_name ? workout.placeholder_minutes ?? null : null,
       kind: workout.placeholder ? kindOf(workout.placeholder_kind) : null,
+      activity: workout.placeholder || workout.activity_name ? workout.activity ?? null : null,
+      // An activity alongside the videos, when the day has one.
+      activityName: workout.placeholder ? null : workout.activity_name ?? null,
+      // The day in order: videos (by id) and its activities and placeholders.
+      items: dayItems(workout),
       videos: (idsByWorkout.get(workout.id) || [])
         .filter(vid => resolved.has(vid))
         .map(vid => resolved.get(vid)),
@@ -574,19 +621,54 @@ export default async function (fastify: FastifyInstance) {
     return reply.send({ plan, workouts, days, videos });
   });
 
+  // Delete a plan, with its days and their ticks. The reply carries a token
+  // that undoes it for a few minutes (see planTrash.ts).
   fastify.delete('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    
-    db.transaction(() => {
-      // Delete history first (it references workouts)
-      db.prepare('DELETE FROM history WHERE workout_id IN (SELECT id FROM workouts WHERE plan_id = ?)').run(id);
-      // Delete workouts
-      db.prepare('DELETE FROM workouts WHERE plan_id = ?').run(id);
-      // Delete plan
-      db.prepare('DELETE FROM workout_plans WHERE id = ?').run(id);
-    })();
+    const { undo } = deletePlans(request.profileId, [id]);
+    return reply.send({ success: true, undo });
+  });
 
-    return reply.send({ success: true });
+  // --- Many plans at once (the Plans page's Select) ---------------------------
+  // Each takes plan ids and touches only this profile's own; anyone else's is
+  // simply skipped.
+  const ownIds = (raw: unknown, profileId: string): string[] =>
+    (Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string'))] : [])
+      .slice(0, 500)
+      .filter(id => ownsPlan(profileId, id));
+
+  /** Delete several plans. Answers with a token that undoes it for a few minutes. */
+  fastify.post('/bulk-delete', async (request, reply) => {
+    const ids = ownIds((request.body as { ids?: unknown } | null)?.ids, request.profileId);
+    if (ids.length === 0) return reply.code(400).send({ error: 'no_plans', code: 'no_plans' });
+    return reply.send(deletePlans(request.profileId, ids));
+  });
+
+  /** Undo a delete: the plans come back exactly as they were. */
+  fastify.post('/undo-delete', async (request, reply) => {
+    const token = (request.body as { token?: unknown } | null)?.token;
+    const done = typeof token === 'string' ? undoDelete(request.profileId, token) : null;
+    if (!done) return reply.code(410).send({ error: 'too_late', code: 'too_late' });
+    return reply.send(done);
+  });
+
+  /**
+   * Put plans in a category ('' or null for none), or each back in its own
+   * ({ plans: [{ id, category }] }, for undo). Answers with where each was.
+   */
+  fastify.post('/bulk-category', async (request, reply) => {
+    const body = (request.body || {}) as { ids?: unknown; category?: unknown; plans?: unknown };
+    const clean = (v: unknown) => (typeof v === 'string' && v.replace(/\s+/g, ' ').trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : null);
+    const moves: { id: string; category: string | null }[] = Array.isArray(body.plans)
+      ? (body.plans as { id?: unknown; category?: unknown }[])
+          .filter(p => typeof p?.id === 'string' && ownsPlan(request.profileId, p.id as string))
+          .map(p => ({ id: p.id as string, category: clean(p.category) }))
+      : ownIds(body.ids, request.profileId).map(id => ({ id, category: clean(body.category) }));
+    if (moves.length === 0) return reply.code(400).send({ error: 'no_plans', code: 'no_plans' });
+    const before = moves.map(m => ({ id: m.id, category: (db.prepare('SELECT category FROM workout_plans WHERE id = ?').get(m.id) as { category: string | null }).category }));
+    const write = db.prepare('UPDATE workout_plans SET category = ? WHERE id = ? AND profile_id = ?');
+    db.transaction(() => { for (const m of moves) write.run(m.category, m.id, request.profileId); })();
+    return reply.send({ moved: moves.length, before });
   });
 
   // Activate a plan into one of the two slots. Activating into a slot only
@@ -609,6 +691,12 @@ export default async function (fastify: FastifyInstance) {
     // still running (just moved or re-dated) or was only paused part-way keeps
     // its ticks.
     const restarted = plan.is_active === ACTIVE_NONE && isPlanComplete(id).complete;
+
+    // A new main plan: a break that was pausing the old one ends with it.
+    if (flag === ACTIVE_MAIN && plan.is_active !== ACTIVE_MAIN) {
+      const now = new Date();
+      endTakeItEasy(request.profileId, `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+    }
 
     db.transaction(() => {
       if (restarted) startNewRun(id);
@@ -639,10 +727,15 @@ export default async function (fastify: FastifyInstance) {
   // Take a plan out of whichever slot it occupies, without deleting it.
   fastify.post('/deactivate/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const plan = db.prepare('SELECT id FROM workout_plans WHERE id = ?').get(id);
+    const plan = db.prepare('SELECT id, is_active, profile_id FROM workout_plans WHERE id = ?').get(id) as { id: string; is_active: number; profile_id: string } | undefined;
     if (!plan) return reply.code(404).send({ error: 'Plan not found' });
 
     db.prepare('UPDATE workout_plans SET is_active = ? WHERE id = ?').run(ACTIVE_NONE, id);
+    // A Take it easy break belongs to the main plan: it ends with it.
+    if (plan.is_active === ACTIVE_MAIN) {
+      const now = new Date();
+      endTakeItEasy(plan.profile_id, `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+    }
     return reply.send({ success: true });
   });
 
@@ -776,6 +869,8 @@ export default async function (fastify: FastifyInstance) {
     }
 
     const { reports, planIds } = importPlans(request.profileId, validated.file);
+    // Plan files carry YouTube IDs, not pictures: fetch the thumbnails now.
+    await backfillYoutubeThumbnails();
     return reply.send({ success: true, reports, planIds });
   });
 }

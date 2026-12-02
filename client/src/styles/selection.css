@@ -1,0 +1,62 @@
+/* Picking videos (lib/selection.ts): the tick on each card, and the bar below. */
+.lib-check { position: absolute; left: 8px; top: 8px; z-index: 3; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; padding: 0; border: 2px solid rgba(255, 255, 255, 0.9); border-radius: 8px; background: rgba(0, 0, 0, 0.35); color: #FFFFFF; cursor: pointer; opacity: 0; transform: scale(0.85); transition: opacity 0.15s, transform 0.15s, background-color 0.15s; }
+.lib-video-item:hover .lib-check, .lib-video-row:hover .lib-check, .is-selecting .lib-check, .lib-check.is-on, .lib-check:focus-visible { opacity: 1; transform: none; }
+.lib-check.is-on { background: var(--t-accent); border-color: var(--t-accent); }
+.lib-check svg { opacity: 0; transition: opacity 0.12s; }
+.lib-check.is-on svg { opacity: 1; }
+@media (hover: none) { .lib-check { opacity: 0; } .is-selecting .lib-check { opacity: 1; } }
+.lib-video-item.is-selected .lib-video-thumb, .lib-video-row.is-selected .lib-video-row-thumb { outline: 3px solid var(--t-accent); outline-offset: 2px; }
+.lib-video-item.is-selected .lib-video-thumb img, .lib-video-row.is-selected .lib-video-row-thumb img { transform: scale(0.94); transition: transform 0.18s; }
+.lib-video-row { position: relative; }
+.lib-video-row .lib-check { left: 10px; top: 10px; }
+.is-selecting .lib-hover-actions, .is-selecting .rx-heart { display: none; }
+
+.sel-start { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--t-border); border-radius: 999px; background: var(--t-surface); color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sel-start:hover { border-color: var(--t-accent); }
+
+.sel-bar { position: fixed; left: 50%; bottom: 20px; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 8px; border-radius: 999px; background: var(--t-surface); border: 1px solid var(--t-border); box-shadow: var(--t-shadow-popover); animation: sel-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.sel-x { width: 38px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--t-tint); color: var(--t-ink); cursor: pointer; }
+.sel-count { padding: 0 6px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.sel-btn { height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: 1px solid var(--t-border); border-radius: 999px; background: transparent; color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.sel-btn:hover:not(:disabled) { background: var(--t-tint); }
+.sel-btn--main { border: 0; background: var(--t-btn); color: var(--t-on-btn); }
+.sel-btn--main:hover:not(:disabled) { background: var(--t-btn); filter: brightness(1.06); }
+.sel-btn:disabled { opacity: 0.45; cursor: default; }
+@keyframes sel-up { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 767px) {
+  .sel-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .sel-btn span { display: none; }
+  .sel-btn--main span { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) { .sel-bar { animation: none; } }
+
+/* The bulk tag editor: "some" chips are dashed. */
+.md-chip.is-some { border-style: dashed; opacity: 0.9; }
+.md-chip.is-changed { box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-accent) 45%, transparent); }
+.bulk-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--t-ink-muted); }
+.bulk-legend .md-chip { pointer-events: none; font-size: 12px; padding: 3px 9px; }
+.bulk-seg { flex-wrap: wrap; }
+.bulk-seg button { font-size: 13px; }
+
+/* The drag box (lib/dragSelect.ts). */
+.sel-box { position: fixed; z-index: 55; pointer-events: none; border: 1.5px solid var(--t-accent); border-radius: 6px; background: color-mix(in srgb, var(--t-accent) 14%, transparent); }
+body.is-box-selecting, body.is-box-selecting * { user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.bulk-legend { align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--t-tint); }
+.bulk-legend-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--t-ink-muted); margin-right: 2px; }
+/* Phones: every action is an icon, so the bar fits with the count. */
+@media (max-width: 479px) {
+  .sel-bar { gap: 4px; padding: 6px; }
+  .sel-btn { width: 38px; padding: 0; justify-content: center; }
+  .sel-btn--main span { display: none; }
+  .sel-count { padding: 0 4px; font-size: 13px; }
+}
+
+/* Picking plans on the Plans page (PlanCards, PlanSelectionBar). */
+.pl-card { position: relative; }
+.pl-check { left: 10px; top: 10px; }
+.pl-card:hover .pl-check, .pl-picking .pl-check, .pl-check.is-on, .pl-check:focus-visible { opacity: 1; transform: none; }
+@media (hover: none) { .pl-check { opacity: 0; } .pl-picking .pl-check { opacity: 1; } }
+.pl-card.is-selected { outline: 3px solid var(--t-accent); outline-offset: 2px; }
+.pl-picking .pl-card .pl-start-btn, .pl-picking .pl-card .pl-menu { visibility: hidden; }
+.sel-btn--danger:hover:not(:disabled) { color: var(--t-danger); }
+.pl-move-none { align-self: flex-start; }

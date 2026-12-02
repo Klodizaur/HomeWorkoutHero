@@ -18,6 +18,14 @@ files:
 
 asar: true
 
+# homeworkouthero://plan/<slug>: the website's "Add to Home Workout Hero" button.
+# macOS only learns an app's link schemes from its Info.plist, which this writes;
+# Windows and Linux are registered by the app itself when it starts.
+protocols:
+  - name: Home Workout Hero plan link
+    schemes:
+      - homeworkouthero
+
 # Everything the compiled app needs at runtime, kept OUTSIDE asar so the native
 # better-sqlite3 binary and the ffmpeg executable can be loaded/executed directly.
 extraResources:

@@ -9,7 +9,8 @@
  */
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { ExternalVideo, PlaylistResolveError, PlaylistResolver, ResolvedPlaylist } from './types.js';
+import { ExternalVideo, PlaylistResolveError, PlaylistResolver, ResolvedPlaylist, ResolveOptions } from './types.js';
+import { fetchOriginalTitles } from '../originalTitles.js';
 
 const execFilePromise = promisify(execFile);
 
@@ -97,6 +98,10 @@ function toExternalVideo(entry: any): ExternalVideo | null {
     url: `https://www.youtube.com/watch?v=${externalId}`,
     durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : null,
     thumbnailUrl: pickThumbnail(entry, externalId),
+    // Who made it, for the credit on a plan: the channel's name, and its link
+    // (the @handle one when there is one).
+    channelName: typeof (entry?.channel ?? entry?.uploader) === 'string' ? String(entry.channel ?? entry.uploader).trim() || null : null,
+    channelUrl: [entry?.uploader_url, entry?.channel_url].find((u: unknown): u is string => typeof u === 'string' && /^https:\/\/(www\.)?youtube\.com\//.test(u)) ?? null,
   };
 }
 
@@ -164,7 +169,8 @@ class YtDlpResolver implements PlaylistResolver {
     return descriptions;
   }
 
-  async resolve(url: string): Promise<ResolvedPlaylist> {
+  async resolve(url: string, options: ResolveOptions = {}): Promise<ResolvedPlaylist> {
+    const lang = options.titles === 'translated' && /^[a-z]{2}$/.test(options.lang || '') ? options.lang! : null;
     if (!this.canResolve(url)) {
       throw new PlaylistResolveError('unsupported_url', 'Not a YouTube URL');
     }
@@ -183,6 +189,8 @@ class YtDlpResolver implements PlaylistResolver {
         '--no-warnings',
         '--ignore-errors',
         '--playlist-end', String(MAX_ITEMS + 1),
+        // Translated titles: YouTube's own translation into the app's language, where there is one.
+        ...(lang ? ['--extractor-args', `youtube:lang=${lang}`] : []),
         url,
       ], { timeout: RESOLVE_TIMEOUT_MS, maxBuffer: MAX_BUFFER_BYTES });
       stdout = result.stdout;
@@ -222,13 +230,21 @@ class YtDlpResolver implements PlaylistResolver {
     }
 
     const truncated = items.length > MAX_ITEMS;
+    const kept = truncated ? items.slice(0, MAX_ITEMS) : items;
+
+    // Otherwise the listing's titles are translated for an English visitor;
+    // each video keeps the title its creator gave it (see originalTitles.ts).
+    if (!lang) {
+      const originals = await fetchOriginalTitles(kept.filter(v => !options.known?.(v.externalId)).map(v => v.externalId));
+      for (const video of kept) video.title = originals.get(video.externalId) ?? video.title;
+    }
 
     return {
       playlistId: playlistIdFor(parsed, url, items[0].externalId),
       title: typeof parsed?.title === 'string' && parsed.title.trim()
         ? parsed.title.trim()
         : 'YouTube playlist',
-      items: truncated ? items.slice(0, MAX_ITEMS) : items,
+      items: kept,
       truncated,
     };
   }

@@ -13,7 +13,7 @@ export default function Toaster() {
     const onNotice = (e: Event) => {
       const notice = (e as CustomEvent<Notice>).detail;
       setNotices(prev => [...prev.slice(-2), notice]);
-      window.setTimeout(() => setNotices(prev => prev.filter(n => n.id !== notice.id)), SHOW_MS);
+      window.setTimeout(() => setNotices(prev => prev.filter(n => n.id !== notice.id)), notice.duration ?? SHOW_MS);
     };
     window.addEventListener(NOTIFY_EVENT, onNotice);
     return () => window.removeEventListener(NOTIFY_EVENT, onNotice);
@@ -27,6 +27,15 @@ export default function Toaster() {
         <div key={n.id} className={`toast toast--${n.kind}`}>
           {n.kind === 'error' ? <CircleAlert size={18} /> : <Check size={18} />}
           <span>{n.message}</span>
+          {n.action && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => { n.action!.run(); setNotices(prev => prev.filter(x => x.id !== n.id)); }}
+            >
+              {n.action.label}
+            </button>
+          )}
           <button type="button" aria-label="Dismiss" onClick={() => setNotices(prev => prev.filter(x => x.id !== n.id))}>
             <X size={16} />
           </button>

@@ -17,6 +17,9 @@ export interface ExternalVideo {
   durationSeconds: number | null;
   /** Remote image URL. Downloaded at import so the UI keeps using /thumbnails/. */
   thumbnailUrl: string | null;
+  /** The channel behind it, when the provider says (for credits). */
+  channelName?: string | null;
+  channelUrl?: string | null;
 }
 
 export interface ResolvedPlaylist {
@@ -46,8 +49,12 @@ export interface PlaylistResolver {
   /** Whether this resolver recognises the URL at all. */
   canResolve(url: string): boolean;
 
-  /** Throws {@link PlaylistResolveError} on any failure the user should see. */
-  resolve(url: string): Promise<ResolvedPlaylist>;
+  /**
+   * Throws {@link PlaylistResolveError} on any failure the user should see.
+   * Titles are the creators' own unless `titles` is 'translated', which asks
+   * for YouTube's translation into `lang` (the app's language) where it has one.
+   */
+  resolve(url: string, options?: ResolveOptions): Promise<ResolvedPlaylist>;
 
   /**
    * Descriptions for the given videos, keyed by external ID.
@@ -78,4 +85,13 @@ export class PlaylistResolveError extends Error {
     super(message);
     this.name = 'PlaylistResolveError';
   }
+}
+
+/** How an import names its videos: as their creators did, or translated into the app's language. */
+export interface ResolveOptions {
+  titles?: 'original' | 'translated';
+  /** The app's language ('en', 'pl'), for translated titles. */
+  lang?: string;
+  /** Videos already in the app: they keep the title they have, so there's no need to look theirs up. */
+  known?: (externalId: string) => boolean;
 }

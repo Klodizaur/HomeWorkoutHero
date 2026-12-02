@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import db from '../db.js';
 import { getProfileSetting, isProfileSetting, requireProfile, setProfileSetting } from '../profiles.js';
 import { AUTO_SCAN_MODES, autoScanMode } from '../autoScan.js';
+import { reminderSettings, saveReminderSettings } from './reminders.js';
 
 /**
  * Generic settings, under /api/settings. Moved out of index.ts unchanged so the
@@ -34,6 +35,14 @@ export default async function (fastify: FastifyInstance) {
     // Whether this profile closed the empty "Extra plan" card on the Plans page,
     // so the main plan gets the whole row. An active extra plan always shows.
     settingsObj.extra_slot_hidden = getProfileSetting(profileId, 'extra_slot_hidden') === '1';
+    // Whether this profile closed the Free plans strip on the Plans page.
+    settingsObj.free_plans_hidden = getProfileSetting(profileId, 'free_plans_hidden') === '1';
+    // Home's layout: section order and hidden sections (client: lib/homeLayout.ts).
+    try { settingsObj.home_layout = JSON.parse(getProfileSetting(profileId, 'home_layout') || 'null'); } catch { settingsObj.home_layout = null; }
+    // The desktop app's daily reminder (see routes/reminders.ts).
+    const reminder = reminderSettings(profileId);
+    settingsObj.reminders = reminder.enabled;
+    settingsObj.reminder_time = reminder.time;
     // When this profile's library folder is scanned without anyone pressing Scan.
     settingsObj.auto_scan = autoScanMode(profileId);
     return reply.send(settingsObj);
@@ -67,6 +76,25 @@ export default async function (fastify: FastifyInstance) {
     }
     if (body.extra_slot_hidden !== undefined) {
       setProfileSetting(profileId, 'extra_slot_hidden', body.extra_slot_hidden ? '1' : '0');
+    }
+    saveReminderSettings(profileId, body);
+    if (body.home_layout && typeof body.home_layout === 'object') {
+      const clean = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && /^[a-z_]{1,30}$/.test(x)).slice(0, 20);
+      // Each section's own settings, kept only in the shapes Home knows.
+      const raw = body.home_layout.settings && typeof body.home_layout.settings === 'object' ? body.home_layout.settings : {};
+      const count = Math.round(Number(raw.upcoming?.count));
+      const pinned = (Array.isArray(raw.collection?.pinned) ? raw.collection.pinned : [])
+        .filter((x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 300).slice(0, 24);
+      const settings = {
+        upcoming: { count: count >= 1 && count <= 14 ? count : 2 },
+        collection: { pinned },
+        plans: { mode: raw.plans?.mode === 'latest' ? 'latest' : 'favourites' },
+        breakdown: { range: raw.breakdown?.range === 'month' ? 'month' : 'week' },
+      };
+      setProfileSetting(profileId, 'home_layout', JSON.stringify({ order: clean(body.home_layout.order), hidden: clean(body.home_layout.hidden), settings }));
+    }
+    if (body.free_plans_hidden !== undefined) {
+      setProfileSetting(profileId, 'free_plans_hidden', body.free_plans_hidden ? '1' : '0');
     }
     if (typeof body.auto_scan === 'string' && (AUTO_SCAN_MODES as readonly string[]).includes(body.auto_scan)) {
       setProfileSetting(profileId, 'auto_scan', body.auto_scan);

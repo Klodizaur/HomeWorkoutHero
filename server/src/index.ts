@@ -15,6 +15,8 @@ import externalRoutes from './routes/external.js';
 import aiRoutes from './routes/ai.js';
 import profilesRoutes from './routes/profiles.js';
 import settingsRoutes from './routes/settings.js';
+import freePlanRoutes from './routes/freePlans.js';
+import reminderRoutes from './routes/reminders.js';
 import { startBackupSchedule } from './profileBackup.js';
 import {
   currentProfileId, getProfileSetting, isLocalRequest, isProfileSetting, PROFILE_VIDEOS, requireProfile, setProfileSetting,
@@ -25,6 +27,15 @@ import { hlsPlaylist, hlsSegment, progressiveMp4, SEGMENT_SECONDS, segmentCount 
 import type { FfmpegProcess } from './transcode.js';
 import { startVideoProfiler } from './ai/videoProfiler.js';
 import { startAutoScan } from './autoScan.js';
+import { backfillYoutubeThumbnails } from './routes/external.js';
+import { restoreThumbnail } from './thumbnailRepair.js';
+import { mergeThemeLikeTypes } from './tags.js';
+import { backfillThemesOnce } from './themeRecognition.js';
+import { migrateRetiredTags } from './tagMigrations.js';
+import { retagOnce } from './retag.js';
+import { repairTranslatedTitlesOnce } from './originalTitles.js';
+import activityRoutes from './routes/activities.js';
+import categoryRoutes from './routes/categories.js';
 
 const fastify = Fastify({ logger: true });
 
@@ -408,7 +419,8 @@ fastify.get('/thumbnails/:filename', async (request, reply) => {
   const { filename } = request.params as { filename: string };
   const thumbPath = path.join(DATA_DIR, 'thumbnails', filename);
 
-  if (!fs.existsSync(thumbPath)) {
+  // Gone from disk: rebuilt from YouTube or the video file if it can be (see thumbnailRepair.ts).
+  if (!fs.existsSync(thumbPath) && !(await restoreThumbnail(filename))) {
     return reply.code(404).send({ error: 'Thumbnail not found' });
   }
 
@@ -440,6 +452,10 @@ fastify.register(externalRoutes, { prefix: '/api/external' });
 fastify.register(aiRoutes, { prefix: '/api/ai' });
 fastify.register(profilesRoutes, { prefix: '/api/profiles' });
 fastify.register(settingsRoutes, { prefix: '/api/settings' });
+fastify.register(freePlanRoutes, { prefix: '/api/free-plans' });
+fastify.register(reminderRoutes, { prefix: '/api/reminders' });
+fastify.register(activityRoutes, { prefix: '/api/activities' });
+fastify.register(categoryRoutes, { prefix: '/api/categories' });
 
 // Exposed so the UI shows the running version automatically.
 /**
@@ -496,6 +512,22 @@ const start = async () => {
     startVideoProfiler();
     // Library scans for profiles that switched on auto-scan in Settings.
     startAutoScan();
+    // YouTube videos that came in through a plan file before thumbnails were fetched for them.
+    void backfillYoutubeThumbnails(0);
+    // Training types named like a theme (from before themes existed) become that theme.
+    // Tags whose meaning moved (Treadmill: equipment now, not a workout type).
+    try { migrateRetiredTags(); } catch (err) { fastify.log.error(err); }
+    // Once per version of the auto-tag rules: what they've learned since, added to existing videos (never removing anyone's own tags).
+    try { const r = retagOnce(); if (r.shared || r.own) fastify.log.info(`re-tagged ${r.shared} video(s), ${r.own} profile edit(s)`); } catch (err) { fastify.log.error(err); }
+    try { mergeThemeLikeTypes(); } catch (err) { fastify.log.error(err); }
+    // Once: videos already in libraries get the themes their titles name.
+    try { backfillThemesOnce(); } catch (err) { fastify.log.error(err); }
+    // YouTube titles imported in English translation get their original back, in the background.
+    if (!process.env.VITEST) {
+      void repairTranslatedTitlesOnce()
+        .then(r => { if (r?.fixed) fastify.log.info(`restored ${r.fixed} original YouTube title(s)`); })
+        .catch(err => fastify.log.error(err));
+    }
     console.log(`Server running on http://localhost:${port}`);
   } catch (err) {
     fastify.log.error(err);

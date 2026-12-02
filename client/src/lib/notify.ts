@@ -11,13 +11,17 @@ export interface Notice {
   id: number;
   kind: NoticeKind;
   message: string;
+  /** A button on the notice, like Undo. */
+  action?: { label: string; run: () => void };
+  /** How long it stays, in ms. */
+  duration?: number;
 }
 
 const EVENT = 'mfp:notify';
 let nextId = 1;
 
-export function notify(message: string, kind: NoticeKind = 'error') {
-  window.dispatchEvent(new CustomEvent<Notice>(EVENT, { detail: { id: nextId++, kind, message } }));
+export function notify(message: string, kind: NoticeKind = 'error', extra: Pick<Notice, 'action' | 'duration'> = {}) {
+  window.dispatchEvent(new CustomEvent<Notice>(EVENT, { detail: { id: nextId++, kind, message, ...extra } }));
 }
 
 export const NOTIFY_EVENT = EVENT;

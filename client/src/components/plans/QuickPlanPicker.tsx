@@ -1,11 +1,15 @@
 /**
- * Pick a plan for the empty Extra slot without scrolling the whole page:
- * favourites and the newest plans up front, or type to find any plan.
- * Picking one hands over to the usual start sheet (slot and start date).
+ * Pick a plan for an empty slot without scrolling the whole page:
+ * favourites and the newest plans up front, or type to find any plan. Below
+ * them, a few free plans not added yet and a way into the whole Free plans
+ * library. Picking one of yours hands over to the usual start sheet (slot and
+ * start date); a free plan opens its preview in the library, or its Add button
+ * adds it straight away and goes on to the same start sheet.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Heart, Search } from 'lucide-react';
+import { ChevronRight, Heart, Library, Search } from 'lucide-react';
+import { FreePlan, PlanCover, QuickAddButton } from './FreePlansLibrary';
 import Modal, { CloseButton } from '../modal/Modal';
 import '../../styles/plans.css';
 
@@ -21,15 +25,38 @@ export interface QuickPlan {
 }
 
 const SECTION_SIZE = 6;
+/** Free plans shown here; the rest are a tap away in the library. */
+const FREE_SIZE = 4;
 
-export default function QuickPlanPicker({ plans, onPick, onClose }: {
+export default function QuickPlanPicker({ plans, onPick, onClose, onOpenFree, onAddFree }: {
   plans: QuickPlan[];
   onPick: (id: string) => void;
   onClose: () => void;
+  /** Open the Free plans library: on one plan's preview, or (null) the whole list. */
+  onOpenFree?: (slug: string | null) => void;
+  /** A free plan was added from here: start it (the usual start sheet). */
+  onAddFree?: (planId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
+  const [free, setFree] = useState<FreePlan[]>([]);
+  useEffect(() => {
+    if (!onOpenFree) return;
+    let cancelled = false;
+    fetch('/api/free-plans')
+      .then(r => (r.ok ? r.json() : { plans: [] }))
+      .then(data => { if (!cancelled) setFree(data.plans || []); })
+      .catch(() => { /* offline: the section just doesn't show */ });
+    return () => { cancelled = true; };
+  }, [onOpenFree]);
+  const lang = i18n.language?.startsWith('pl') ? 'pl' : 'en';
+  // Ones not added yet, newest first; matching the search too, when there is one.
+  const freeShown = useMemo(() => free
+    .filter(p => !p.ownPlanId)
+    .filter(p => !needle || [p.name, p.summary.en, p.summary.pl].some(s => s?.toLowerCase().includes(needle)))
+    .sort((a, b) => (b.added || '').localeCompare(a.added || ''))
+    .slice(0, FREE_SIZE), [free, needle]);
 
   const sections = useMemo(() => {
     if (needle) {
@@ -65,7 +92,7 @@ export default function QuickPlanPicker({ plans, onPick, onClose }: {
             aria-label={t('plans.search_placeholder')}
           />
         </label>
-        {sections.length === 0 && <p className="pl-quick-none">{t('plans.no_match')}</p>}
+        {sections.length === 0 && freeShown.length === 0 && <p className="pl-quick-none">{t('plans.no_match')}</p>}
         {sections.map(section => (
           <section key={section.key} className="pl-quick-section">
             <h3>{section.title}</h3>
@@ -85,6 +112,33 @@ export default function QuickPlanPicker({ plans, onPick, onClose }: {
             </div>
           </section>
         ))}
+        {onOpenFree && (
+          <section className="pl-quick-section">
+            <h3>{t('free_plans.title')}</h3>
+            {freeShown.length > 0 && (
+              <div className="pl-quick-list">
+                {freeShown.map(p => (
+                  <div key={p.slug} className="pl-quick-free">
+                    <button type="button" className={`pl-quick-item${onAddFree ? ' has-add' : ''}`} onClick={() => onOpenFree(p.slug)}>
+                      <span className="pl-quick-thumb pl-quick-thumb--free"><PlanCover plan={p} /></span>
+                      <span className="pl-quick-text">
+                        <span className="pl-quick-name">{p.name}</span>
+                        <span className="pl-quick-meta">{(lang === 'pl' && p.summary.pl) || p.summary.en}</span>
+                      </span>
+                      {!onAddFree && <ChevronRight size={16} className="pl-quick-go" aria-hidden />}
+                    </button>
+                    {onAddFree && <QuickAddButton plan={p} onAdded={onAddFree} className="fpl-quick-add--row" />}
+                  </div>
+                ))}
+              </div>
+            )}
+            <button type="button" className="pl-quick-browse" onClick={() => onOpenFree(null)}>
+              <Library size={17} />
+              <span>{t('plans.quick_browse_free')}</span>
+              <ChevronRight size={16} />
+            </button>
+          </section>
+        )}
       </div>
     </Modal>
   );

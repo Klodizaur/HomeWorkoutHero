@@ -56,6 +56,11 @@ export function setProfileCookie(reply: FastifyReply, profile: ProfileRow): void
   reply.header('Set-Cookie', `${COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${TEN_YEARS}; HttpOnly; SameSite=Lax`);
 }
 
+/** A Cookie header that makes a request as `profile`: for the server asking itself (reminders). */
+export function profileCookieHeader(profile: ProfileRow): string {
+  return `${COOKIE}=${encodeURIComponent(`${profile.id}.${profile.token_version}.${sign(profile.id, profile.token_version)}`)}`;
+}
+
 export function clearProfileCookie(reply: FastifyReply): void {
   reply.header('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
 }
@@ -148,8 +153,12 @@ const videoColumns = (db.pragma("table_info('videos')") as { name: string }[])
  *
  *   db.prepare(`SELECT ... FROM ${PROFILE_VIDEOS} AS videos WHERE id = ?`).get(profileId, id)
  */
+// Each profile's own tags, description and album name win over the shared ones (see db.ts).
+const PROFILE_TAG_COLUMNS = ['equipment', 'training_type', 'body_parts', 'themes', 'intensity', 'level', 'description', 'external_playlist_title', 'external_playlist_id'];
+
 export const PROFILE_VIDEOS = `(
-  SELECT ${videoColumns.map(c => `v.${c}`).join(', ')}, pv.relative_path AS relative_path, pv.is_favorite AS is_favorite,
+  SELECT ${videoColumns.map(c => (PROFILE_TAG_COLUMNS.includes(c) ? `COALESCE(pv.${c}, v.${c}) AS ${c}` : `v.${c}`)).join(', ')},
+    pv.relative_path AS relative_path, pv.is_favorite AS is_favorite,
     pv.in_library AS in_library
   FROM videos v JOIN profile_videos pv ON pv.video_id = v.id
   WHERE pv.profile_id = ?

@@ -100,11 +100,14 @@
 .cal-pill.is-sel.is-today { border-color: var(--t-accent); }
 .cal-pill-dow { font-size: 11px; font-weight: 600; opacity: 0.75; text-transform: uppercase; }
 .cal-pill-num { font-size: 18px; font-weight: 700; line-height: 1; }
-.cal-pill-marks { display: flex; align-items: center; gap: 3px; height: 14px; }
+.cal-pill-marks { display: flex; align-items: center; justify-content: center; gap: 3px; height: 14px; max-width: 100%; overflow: hidden; }
+.cal-mark-more { font-size: 11px; font-weight: 800; line-height: 1; color: var(--t-ink-muted); }
+.cal-mark-more.is-sel { color: #FFFFFF; }
 
 .cal-dot { width: 7px; height: 7px; border-radius: 4px; }
 .cal-dot--main { background: var(--t-plan-main); }
 .cal-dot--extra { background: var(--t-plan-extra); }
+.cal-dot--break { background: var(--t-easy); }
 .cal-mark--done { color: var(--t-success); }
 .cal-mark--done.is-sel { color: #9BE3B8; }
 .cal-mark--frozen { color: var(--t-freeze); }
@@ -541,3 +544,176 @@
 /* A placeholder's planned length, after its note. */
 .cal-note-min { flex-shrink: 0; font-size: 0.85em; font-weight: 600; color: var(--t-ink-muted); white-space: nowrap; }
 .cal-entry--note { flex-direction: column; align-items: stretch; }
+
+/* --- Week: day cards ------------------------------------------------------
+   Three across on a desktop, one on a phone. A workout day lists every video;
+   rest, frozen and note days are dashed and quiet, with the date where every
+   other card has it (top left) and their note centred in the space below. */
+.cal-wd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1099px) { .cal-wd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .cal-wd-grid { grid-template-columns: 1fr; } }
+
+/* A workout day sits a step lighter than its week band, so active days stand out
+   and rest days stay quiet. The light themes' surface is white, which already is;
+   in the dark themes the surface is darker than the band, so they use the tint. */
+.cal-wd { --cal-card: var(--t-surface); display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--t-border); border-radius: 16px; background: var(--cal-card); }
+[data-theme='midnight'] .cal-wd,
+[data-theme='sunset'] .cal-wd,
+[data-theme='forest'] .cal-wd,
+[data-theme='pumpkin-patch'] .cal-wd { --cal-card: var(--t-tint); border-color: transparent; }
+[data-theme='midnight'] .cal-wd.is-done, [data-theme='sunset'] .cal-wd.is-done,
+[data-theme='forest'] .cal-wd.is-done, [data-theme='pumpkin-patch'] .cal-wd.is-done { border-color: var(--t-success-border); }
+.cal-wd.is-today { outline: 2px solid var(--t-accent); outline-offset: -1px; }
+/* Done keeps the card's fill (a green wash would sink it back into the band) and says so in green: border, date badge, ticks. */
+.cal-wd.is-done { border-color: var(--t-success-border); }
+.cal-wd.is-quiet { background: transparent; border: 1.5px dashed var(--t-border-dashed); cursor: pointer; min-height: 120px; }
+/* Nothing planned that day: just the date, small and faded. */
+.cal-wd.is-empty { min-height: 0; cursor: default; opacity: 0.55; }
+
+.cal-wd-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cal-wd-num { width: 30px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--t-tint); color: var(--t-accent); font-size: 14px; font-weight: 700; }
+.cal-wd.is-today .cal-wd-num { background: var(--t-accent); color: #fff; }
+.cal-wd.is-done .cal-wd-num { background: var(--t-success); color: #fff; }
+.cal-wd-date { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.cal-wd-dow { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--t-ink-muted); }
+.cal-wd-dow.is-today { color: var(--t-accent); }
+.cal-wd-month { font-size: 13px; font-weight: 700; }
+.cal-wd-sum { margin-left: auto; display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: var(--t-ink-faint); white-space: nowrap; }
+.cal-wd-sum b { font-size: 13px; color: var(--t-ink-muted); }
+.cal-wd-head .cal-info { flex-shrink: 0; }
+
+/* The quiet cards: their note fills the rest of the card, centred. */
+.cal-wd .cal-wd-rest, .cal-wd .cal-wd-note { min-height: 0; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px 0 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--t-ink-faint); }
+/* Icons follow what the day is: rest in the theme's quiet ink, a break in green, an old hand-made freeze in frost blue. */
+.cal-wd .cal-wd-rest svg { color: inherit; }
+.cal-wd .cal-wd-rest.is-frozen { color: var(--t-freeze); }
+.cal-wd .cal-wd-note { color: var(--t-ink); }
+
+.cal-wd-workout { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cal-wd-workout + .cal-wd-workout { padding-top: 10px; border-top: 1px solid var(--t-border); }
+.cal-wd-plan { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cal-wd-plan-name { font-size: 12px; font-weight: 600; color: var(--t-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-wd-videos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cal-wd-video { width: 100%; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; border: none; border-radius: 10px; background: none; color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; }
+.cal-wd-video:hover { background: color-mix(in srgb, var(--t-ink) 6%, transparent); }
+.cal-wd-thumb { position: relative; width: 104px; aspect-ratio: 16 / 9; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: var(--t-tint); }
+.cal-wd-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.cal-wd-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--t-ink); opacity: 0; transition: opacity 0.15s; }
+.cal-wd-video:hover .cal-wd-play, .cal-wd-play.is-done { opacity: 1; }
+.cal-wd-play.is-done { background: var(--t-success); color: #fff; }
+.cal-wd-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cal-wd-video.is-done .cal-wd-title { color: var(--t-ink-muted); }
+/* The video's length on its thumbnail, as on every other thumbnail in the app. */
+.cal-wd-dur { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 5px; background: var(--t-video-chip); color: #fff; font-size: 10px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
+@media (hover: none) { .cal-wd-play { opacity: 1; } }
+[data-theme='midnight'] .cal-wd-num, [data-theme='sunset'] .cal-wd-num,
+[data-theme='forest'] .cal-wd-num, [data-theme='pumpkin-patch'] .cal-wd-num { background: var(--t-surface); }
+.cal-wd.is-done .cal-wd-num { background: var(--t-success); color: #fff; }
+.cal-wd.is-today .cal-wd-num { background: var(--t-accent); color: #fff; }
+
+/* Take it easy: the paused plan's days, and the break's own colour. */
+.cal-rest-icon.is-easy, .cal-rest.is-easy, .cal-gc-rest.is-easy, .cal-wd .cal-wd-rest.is-easy { color: var(--t-easy); }
+.cal-mark--easy { color: var(--t-easy); }
+.cal-mark--easy.is-sel { color: #CFE6C4; }
+
+
+/* Week: a plan paused on a busy day is one quiet line; text days line up with videos. */
+.cal-wd-pause { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--t-freeze) 10%, transparent); color: var(--t-freeze); font-size: 12px; font-weight: 600; min-width: 0; }
+.cal-wd-pause span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-wd-pause svg { flex-shrink: 0; }
+.cal-wd-pause.is-easy { background: color-mix(in srgb, var(--t-easy) 14%, transparent); color: color-mix(in srgb, var(--t-easy) 75%, var(--t-ink)); }
+.cal-wd-notetile { display: flex; align-items: center; justify-content: center; color: var(--t-accent); background: color-mix(in srgb, var(--t-accent) 12%, var(--t-tint)); }
+.cal-wd-noterow .cal-wd-play.is-done { opacity: 1; }
+.cal-wd-noterow.is-done .cal-wd-notetile { color: var(--t-ink-faint); }
+
+/* Grid: one card per day. The picture is the day's videos side by side. */
+.cal-gc-collage { display: grid; aspect-ratio: 16 / 10; overflow: hidden; background: var(--t-tint); gap: 2px; transition: opacity 0.3s ease; }
+.cal-gc-collage.is-hidden { opacity: 0; }
+.cal-gc-media img.cal-gc-focus, .cal-gc-media .cal-gc-focus { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; animation: cal-fade-in 0.3s ease both; }
+@keyframes cal-fade-in { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
+.cal-gc-collage img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; min-height: 0; }
+.cal-gc-collage .cal-gc-noimg { aspect-ratio: auto; height: 100%; }
+.cal-gc-collage.is-2 { grid-template-columns: 1fr 1fr; }
+.cal-gc-collage.is-3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.cal-gc-collage.is-3 img:first-child { grid-row: span 2; }
+.cal-gc-collage.is-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.cal-gc-donemark { position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--t-success); color: #FFFFFF; }
+.cal-gc.is-done { border-color: var(--t-success-border); }
+.cal-gc-slots { display: flex; gap: 4px; align-self: center; }
+.cal-gc-list { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cal-gc-row { width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; margin: 0 -6px; border: 0; border-radius: 8px; background: none; color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s; box-sizing: content-box; }
+.cal-gc-row:hover { background: color-mix(in srgb, var(--t-ink) 6%, transparent); }
+.cal-gc-row .cal-dot { flex-shrink: 0; }
+.cal-gc-row-leaf { flex-shrink: 0; color: var(--t-easy); }
+.cal-gc-row.is-note svg:first-child { flex-shrink: 0; color: var(--t-accent); }
+.cal-gc-row-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; }
+.cal-gc-row.is-picked { background: color-mix(in srgb, var(--t-accent) 14%, transparent); }
+.cal-gc-row.is-picked .cal-gc-row-title { font-weight: 700; }
+
+/* Marquee: a long title slides to show the rest, then back (Marquee.tsx). */
+.mq { display: block; overflow: hidden; white-space: nowrap; }
+.mq-text { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.mq.is-rolling .mq-text { max-width: none; overflow: visible; text-overflow: clip; animation: mq-roll var(--mq-time, 6s) ease-in-out 0.6s infinite alternate; }
+.mq.is-rolling { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 12px), transparent 100%); }
+@keyframes mq-roll { 0%, 12% { transform: translateX(0); } 88%, 100% { transform: translateX(var(--mq-shift, 0)); } }
+@media (prefers-reduced-motion: reduce) {
+  .mq.is-rolling .mq-text { animation: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .mq.is-rolling { -webkit-mask-image: none; mask-image: none; }
+  .cal-gc-collage { transition: none; }
+  .cal-gc-media .cal-gc-focus { animation: none; }
+}
+.cal-gc-row.is-done .cal-gc-row-title { color: var(--t-ink-muted); }
+.cal-gc-row-dur { flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--t-ink-faint); font-variant-numeric: tabular-nums; }
+.cal-gc-row-check { flex-shrink: 0; color: var(--t-success); }
+.cal-gc-more { padding: 2px 0; font-size: 12px; font-weight: 600; color: var(--t-ink-muted); }
+.cal-gc .cal-wd-pause { margin-top: 2px; }
+
+/* Landing on today: clear of the sticky app bar. */
+.cal-wd[data-date], .cal-gc[data-date] { scroll-margin-top: 96px; }
+
+/* Swap days: its own pill under the title, on every screen size. */
+.cal-swap-row { margin-top: 12px; }
+.cal-swap-pill { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; height: 42px; padding: 0 16px 0 6px; border: 1px solid color-mix(in srgb, var(--t-easy) 40%, var(--t-border)); border-radius: 999px; background: color-mix(in srgb, var(--t-easy) 12%, var(--t-surface)); color: var(--t-ink); font: inherit; cursor: pointer; transition: background-color 0.2s, border-color 0.2s, transform 0.12s, box-shadow 0.2s; }
+.cal-swap-pill:hover { border-color: var(--t-easy); background: color-mix(in srgb, var(--t-easy) 20%, var(--t-surface)); box-shadow: var(--t-shadow-lift); }
+.cal-swap-pill:active { transform: scale(0.97); }
+.cal-swap-pill:focus-visible { outline: 2px solid var(--t-easy); outline-offset: 2px; }
+.cal-swap-pill-icon { width: 30px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--t-easy); color: #FFFFFF; }
+.cal-swap-pill-text { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.cal-swap-pill-hint { min-width: 0; font-size: 13px; color: var(--t-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 767px) { .cal-swap-pill { width: 100%; } }
+
+/* Grid: a day that's only an activity (swimming) shows its icon where the picture goes. */
+.cal-gc-noteart { display: flex; align-items: center; justify-content: center; color: var(--t-accent); background: color-mix(in srgb, var(--t-accent) 12%, var(--t-tint)); }
+
+/* Break days (any reason) are green, icon and words alike; the line on busy days too. */
+.cal-rest-icon.is-easy, .cal-rest.is-easy, .cal-gc-rest.is-easy, .cal-wd .cal-wd-rest.is-easy,
+.cal-wd .cal-wd-rest.is-easy svg, .cal-gc-rest.is-easy svg { color: var(--t-easy); }
+.cal-wd-pause { background: color-mix(in srgb, var(--t-freeze) 10%, transparent); }
+
+/* Grid cards sit on the week band like Week's day cards do: in the dark themes
+   a step lighter than the band (the tint), not a darker hole in it. */
+[data-theme='midnight'] .cal-gc:not(.is-rest),
+[data-theme='sunset'] .cal-gc:not(.is-rest),
+[data-theme='forest'] .cal-gc:not(.is-rest),
+[data-theme='pumpkin-patch'] .cal-gc:not(.is-rest) { background: var(--t-tint); border-color: transparent; }
+[data-theme='midnight'] .cal-gc.is-done, [data-theme='sunset'] .cal-gc.is-done,
+[data-theme='forest'] .cal-gc.is-done, [data-theme='pumpkin-patch'] .cal-gc.is-done { border-color: var(--t-success-border); }
+/* A done activity keeps its icon in view: the tick is a corner badge, not a cover. */
+/* Done: the same small corner tick on videos and activities alike, so neither the thumbnail nor the activity's icon is covered. */
+.cal-wd-play.is-done { left: 6px; top: 6px; transform: none; width: 20px; height: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.cal-wd-noterow.is-done .cal-wd-notetile { color: var(--t-accent); }
+
+/* A finished day needs no outline: its ticks already say so. */
+.cal-wd.is-done,
+[data-theme='midnight'] .cal-wd.is-done, [data-theme='sunset'] .cal-wd.is-done,
+[data-theme='forest'] .cal-wd.is-done, [data-theme='pumpkin-patch'] .cal-wd.is-done { border-color: var(--t-border); }
+[data-theme='midnight'] .cal-wd.is-done, [data-theme='sunset'] .cal-wd.is-done,
+[data-theme='forest'] .cal-wd.is-done, [data-theme='pumpkin-patch'] .cal-wd.is-done { border-color: transparent; }
+.cal-gc.is-done { border-color: var(--t-border); }
+[data-theme='midnight'] .cal-gc.is-done, [data-theme='sunset'] .cal-gc.is-done,
+[data-theme='forest'] .cal-gc.is-done, [data-theme='pumpkin-patch'] .cal-gc.is-done { border-color: transparent; }
+/* …and steps back a little: a shade between a day still to do and an empty rest day. */
+.cal-wd.is-done { background: color-mix(in srgb, var(--cal-card) 55%, transparent); }
+.cal-gc.is-done { background: color-mix(in srgb, var(--t-surface) 55%, transparent); }
+[data-theme='midnight'] .cal-gc.is-done, [data-theme='sunset'] .cal-gc.is-done,
+[data-theme='forest'] .cal-gc.is-done, [data-theme='pumpkin-patch'] .cal-gc.is-done { background: color-mix(in srgb, var(--t-tint) 55%, transparent); }

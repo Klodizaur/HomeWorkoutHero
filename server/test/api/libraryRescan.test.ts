@@ -3,7 +3,7 @@ import path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import db from '../../src/db.js';
-import { as, buildTestApp, tempFolder } from '../helpers.js';
+import { as, buildTestApp, tempFolder, profileTags } from '../helpers.js';
 
 /**
  * Tags are typed by hand and can't be got back, so a rescan of the library
@@ -24,10 +24,12 @@ const scan = async () => {
   expect(res.statusCode).toBe(200);
   return res.json();
 };
-const tagsOf = (relativePath: string) =>
-  db.prepare(`
-    SELECT id, equipment, training_type, body_parts, intensity, description FROM videos WHERE relative_path = ?
-  `).get(relativePath) as Record<string, string | null> | undefined;
+const tagsOf = (relativePath: string) => {
+  const row = profileTags('v.relative_path = ?', [relativePath]);
+  if (!row) return undefined;
+  const { level: _level, ...rest } = row;
+  return rest as Record<string, string | null>;
+};
 
 beforeAll(async () => {
   // The scan logs a line per file it can't make a thumbnail for (these are

@@ -476,3 +476,12 @@
 .dash-up-note svg { flex-shrink: 0; color: var(--t-accent); }
 .dash-up-note-min { margin-left: auto; flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
 .dash-note-min { display: inline-flex; align-items: center; gap: 4px; color: var(--t-ink-muted); font-weight: 600; }
+
+/* Today's activities and placeholders next to the videos: one tap ticks each. */
+.dash-also { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-also-item { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; border: 1px solid var(--t-border); border-radius: 999px; background: var(--t-surface); color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 0.15s, border-color 0.15s; }
+.dash-also-item:hover { border-color: var(--t-accent); }
+.dash-also-icon { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--t-accent) 14%, transparent); color: var(--t-accent); }
+.dash-also-item.is-done .dash-also-icon { background: var(--t-success); color: #FFFFFF; }
+.dash-also-item.is-done .dash-also-text { color: var(--t-ink-muted); text-decoration: line-through; }
+.dash-also-min { color: var(--t-ink-muted); font-weight: 500; }

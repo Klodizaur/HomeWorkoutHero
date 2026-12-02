@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { profileStore } from '../lib/profileStorage';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import LibraryToolbar, { LibrarySort, LibraryView, ActiveChip } from '../components/library/LibraryToolbar';
@@ -6,7 +7,7 @@ import FiltersSheet from '../components/library/FiltersSheet';
 import {
   AddFromYouTubeCard, AddFromYouTubeRow, FolderCard, FolderItem, FolderRow, VideoGridCard, VideoListRow,
 } from '../components/library/LibraryCards';
-import { EMPTY_LENGTH, isLengthActive, LengthRange, matchesLength, matchesLevel, matchesQuery, matchesSource, matchesTags, useFilterMatchMode, SourceFilter } from '../lib/filters';
+import { EMPTY_LENGTH, isLengthActive, LengthRange, matchesLength, matchesLevel, matchesQuery, matchesSource, matchesTags, useFilterMatchMode, SourceFilter, videoSearchFields } from '../lib/filters';
 import { useLengthLabel } from '../components/library/LengthFilter';
 import { useMetaLabels } from '../lib/labels';
 import { albumKeyForVideo, FAVORITES_ALBUM_KEY, isExternalAlbumKey, isExternalVideo, toAlbumRouteParam } from '../lib/paths';
@@ -26,6 +27,12 @@ import { isTv } from '../lib/tv';
 import { SETTINGS_SAVED_EVENT } from '../lib/settingsEvents';
 import { FolderPlus, RefreshCw } from 'lucide-react';
 import { setPinned, usePinnedFolders } from '../lib/pins';
+import { useSelection } from '../lib/selection';
+import { useDragSelect } from '../lib/dragSelect';
+import { bulkFavorite, cleanDescriptions } from '../lib/bulkActions';
+import { useAiAvailable } from '../lib/useAiAvailable';
+import SelectionBar from '../components/library/SelectionBar';
+import BulkTagEditor from '../components/library/BulkTagEditor';
 
 const PAGE = 24;
 const RECENT_COUNT = 6;
@@ -45,6 +52,15 @@ export default function Library() {
   const isMobile = useIsMobile();
 
   const [videos, setVideos] = useState<Video[]>([]);
+  // Picking several videos to tag at once (select mode).
+  const selection = useSelection();
+  // Sweep a box over the videos to pick many at once.
+  const [videoArea, setVideoArea] = useState<HTMLDivElement | null>(null);
+  useDragSelect(videoArea, () => selection.ids, selection.set);
+  const picked = videos.filter(v => selection.ids.has(v.id));
+  // Only asked once something is being picked: it's for the bar's Clean up.
+  const aiAvailable = useAiAvailable(selection.selecting);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [detailsVideo, setDetailsVideo] = useState<Video | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<LibrarySort>('az');
@@ -53,6 +69,7 @@ export default function Library() {
   const [equipment, setEquipment] = useState<string[]>([]);
   const [trainingType, setTrainingType] = useState<string[]>([]);
   const [bodyParts, setBodyParts] = useState<string[]>([]);
+  const [themes, setThemes] = useState<string[]>([]);
   const [intensity, setIntensity] = useState<string[]>([]);
   const [level, setLevel] = useState<string[]>([]);
   const [length, setLength] = useState<LengthRange>(EMPTY_LENGTH);
@@ -118,7 +135,7 @@ export default function Library() {
   // while that runs rather than leaving the user to reload the page.
   useDescriptionProgress(justImported, loadVideos);
 
-  const filterCount = equipment.length + trainingType.length + bodyParts.length + intensity.length + level.length + (isLengthActive(length) ? 1 : 0);
+  const filterCount = equipment.length + trainingType.length + bodyParts.length + themes.length + intensity.length + level.length + (isLengthActive(length) ? 1 : 0);
   const trimmedQuery = query.trim();
   const isFiltering = filterCount > 0 || trimmedQuery.length > 0;
 
@@ -128,11 +145,12 @@ export default function Library() {
     if (!matchesTags(video.equipment, equipment, matchMode)) return false;
     if (!matchesTags(video.training_type, trainingType, 'any')) return false;
     if (!matchesTags(video.body_parts, bodyParts, 'any')) return false;
+    if (!matchesTags(video.themes, themes, 'any')) return false;
     if (intensity.length > 0 && !intensity.includes(video.intensity || '')) return false;
     if (!matchesLevel(video.level, level)) return false;
     if (!matchesLength(video.duration_seconds, length)) return false;
     return true;
-  }), [videos, source, equipment, trainingType, bodyParts, intensity, level, length, matchMode]);
+  }), [videos, source, equipment, trainingType, bodyParts, themes, intensity, level, length, matchMode]);
 
   const albums = useMemo<FolderItem[]>(() => {
     const map = new Map<string, Video[]>();
@@ -156,7 +174,7 @@ export default function Library() {
     }
 
     const result: FolderItem[] = Array.from(map.entries()).map(([key, vids]) => {
-      const stored = localStorage.getItem(`albumImage:${key}`);
+      const stored = profileStore.get(`albumImage:${key}`, { claim: true });
       return {
         key,
         title: isExternalAlbumKey(key)
@@ -209,32 +227,32 @@ export default function Library() {
     [albums, trimmedQuery]
   );
 
-  // Pinned folders lead the Folders section, newest pin first, a little bigger
-  // in grid view; the rest follow as usual. Favourites leads the rest.
+  // Pinned folders lead the Folders section, a little bigger in grid view, in
+  // the same order as the sort; the rest follow as usual. Favourites leads
+  // whichever group it's in.
   const pinnedKeys = usePinnedFolders();
   const pinnedFolders = useMemo(
-    () => pinnedKeys
-      .map(key => visibleFolders.find(f => f.key === key))
-      .filter((f): f is FolderItem => !!f && !f.isFavorites),
+    () => visibleFolders.filter(f => pinnedKeys.includes(f.key)),
     [pinnedKeys, visibleFolders]
   );
   const otherFolders = useMemo(
     () => visibleFolders.filter(f => !pinnedFolders.includes(f)),
     [visibleFolders, pinnedFolders]
   );
-  const pinProps = (folder: FolderItem) => folder.isFavorites ? {} : {
+  // Favourites can be pinned too, like any folder.
+  const pinProps = (folder: FolderItem) => ({
     pinned: pinnedKeys.includes(folder.key),
     onPin: () => setPinned(folder.key, !pinnedKeys.includes(folder.key)),
-  };
+  });
 
   /** Videos are listed once something is searched or filtered for, or on request. */
   const listVideos = isFiltering || showAll;
   const matchingVideos = useMemo(() => {
     if (!listVideos) return [];
     const found = filteredVideos.filter(v =>
-      matchesQuery([v.filename, v.description], trimmedQuery));
+      matchesQuery(videoSearchFields(v, labels), trimmedQuery));
     return sortVideos(found, sort);
-  }, [filteredVideos, listVideos, trimmedQuery, sort]);
+  }, [filteredVideos, listVideos, trimmedQuery, sort, labels]);
 
   /** Where a video lives: its playlist for an import, else its folder path (none for loose files). */
   const folderLabel = (video: Video): string | undefined => {
@@ -261,6 +279,10 @@ export default function Library() {
       key: `type:${v}`, label: labels.trainingType(v), category: 'type' as const,
       remove: () => setTrainingType(prev => prev.filter(x => x !== v)),
     })),
+    ...themes.map(v => ({
+      key: `theme:${v}`, label: labels.theme(v), category: 'theme' as const,
+      remove: () => setThemes(prev => prev.filter(x => x !== v)),
+    })),
     ...bodyParts.map(v => ({
       key: `body:${v}`, label: labels.bodyPart(v), category: 'body' as const,
       remove: () => setBodyParts(prev => prev.filter(x => x !== v)),
@@ -280,7 +302,7 @@ export default function Library() {
   ];
 
   const clearAll = () => {
-    setEquipment([]); setTrainingType([]); setBodyParts([]); setIntensity([]); setLevel([]); setLength(EMPTY_LENGTH); setQuery('');
+    setEquipment([]); setTrainingType([]); setBodyParts([]); setThemes([]); setIntensity([]); setLevel([]); setLength(EMPTY_LENGTH); setQuery('');
   };
 
   const openAlbum = (key: string) =>
@@ -453,6 +475,7 @@ export default function Library() {
             <div className="lib-section-head">
               <h2>{isFiltering ? t('library.matching_videos') : t('library.all_videos')}</h2>
               <span className="lib-section-count">{matchingVideos.length}</span>
+            {!selection.selecting && <button type="button" className="sel-start" onClick={selection.start}>{t('library.select')}</button>}
             </div>
 
             {matchingVideos.length === 0 ? (
@@ -461,10 +484,13 @@ export default function Library() {
                 <div className="lib-empty-hint">{t('library.no_videos_match_hint')}</div>
               </div>
             ) : effectiveView === 'grid' ? (
-              <div className="lib-grid">
+              <div ref={setVideoArea} className={`lib-grid${selection.selecting ? ' is-selecting' : ''}`}>
                 {shown.map(video => (
                   <VideoGridCard
                     key={video.id}
+                    onSelect={() => selection.toggle(video.id)}
+                    selected={selection.has(video.id)}
+                    selecting={selection.selecting}
                     video={video}
                     meta={folderLabel(video)}
                     note={video.added_at ? timeAgo(video.added_at, i18n.language) : undefined}
@@ -476,10 +502,13 @@ export default function Library() {
                 ))}
               </div>
             ) : (
-              <div className="lib-video-rows">
+              <div ref={setVideoArea} className={`lib-video-rows${selection.selecting ? ' is-selecting' : ''}`}>
                 {shown.map(video => (
                   <VideoListRow
                     key={video.id}
+                    onSelect={() => selection.toggle(video.id)}
+                    selected={selection.has(video.id)}
+                    selecting={selection.selecting}
                     video={video}
                     meta={folderLabel(video)}
                     note={video.added_at ? timeAgo(video.added_at, i18n.language) : undefined}
@@ -510,6 +539,8 @@ export default function Library() {
         onTrainingType={setTrainingType}
         bodyParts={bodyParts}
         onBodyParts={setBodyParts}
+        themes={themes}
+        onThemes={setThemes}
         intensity={intensity}
         onIntensity={setIntensity}
         level={level}
@@ -522,6 +553,31 @@ export default function Library() {
         resultCount={filteredVideos.length}
       />
 
+      {selection.selecting && (
+        <SelectionBar
+          count={selection.ids.size}
+          total={matchingVideos.length}
+          onSelectAll={() => selection.selectAll(matchingVideos.map(v => v.id))}
+          onClear={selection.clear}
+          onEditTags={() => setBulkOpen(true)}
+          onExit={selection.exit}
+          allFavorite={picked.length > 0 && picked.every(v => v.is_favorite)}
+          onFavorite={() => bulkFavorite(picked, setVideos, t)}
+          onCleanup={aiAvailable ? () => cleanDescriptions(picked, t('library.selection_label'), t, 'selection') : undefined}
+        />
+      )}
+      {bulkOpen && (
+        <BulkTagEditor
+          videos={videos.filter(v => selection.ids.has(v.id))}
+          onClose={() => setBulkOpen(false)}
+          onSaved={updated => {
+            const byId = new Map(updated.map(v => [v.id, v]));
+            setVideos(prev => prev.map(v => (byId.has(v.id) ? { ...v, ...byId.get(v.id)! } : v)));
+            setBulkOpen(false);
+            selection.exit();
+          }}
+        />
+      )}
       {detailsVideo && (
         <VideoDetailsModal
           video={detailsVideo}

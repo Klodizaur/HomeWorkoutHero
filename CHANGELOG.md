@@ -5,6 +5,73 @@ All notable changes to HomeWorkoutHero (called MyFitnessPlan up to 2.2.0) are do
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-02
+
+The biggest update yet: a library of free, ready-made plans, plans for the season, YouTube albums that keep themselves up to date, themes, smarter tags, mood tracking and a Home you can arrange yourself. Updating keeps all your plans, videos and progress.
+
+### Added
+
+**Free plans**
+
+- **Free plans library**, under Plans › Free plans: browse ready-made plans by category, search, filter by language, level, focus, equipment, length and theme, preview every day, and add one in a click. A strip of the newest plans sits on the Plans page; close it per profile or turn it off in Settings.
+- **Plans for the season** come first while it's their season (Christmas right now) and step back into their usual categories afterwards.
+- **Open plans from the website**: "Add to app" on homeworkouthero.com opens the desktop app right on that plan (macOS and Windows).
+- When you pick a plan for an empty slot, a few free plans are suggested there too.
+
+**Your plans**
+
+- **Take it easy**: pause your plan for 1 to 14 days and fill the break with rest, a gentle free plan or one of your own. Your plan's own progress is untouched, and "Back to my plan" ends the break early.
+- **Days with more than videos**: a day can hold videos, activities (swimming, a walk, a gym class, or your own, each with its icon) and placeholders for videos still to come, in any order, each ticked off on its own, with optional minutes and notes.
+- **Plan categories of your own** beside the built-in ones; renaming one moves its plans with it.
+- **Folders view** on the Plans page, a list layout on a computer, and grid or list inside a folder.
+- **Undo** after deleting plans, with their progress and covers.
+- Select many plans or videos at once, drag a box with the mouse to pick them, then star, tag or delete them together, with Undo.
+- "Videos by" credits on every plan, with links to the creators' channels.
+
+**YouTube albums**
+
+- **Check for new videos** on every album made from a YouTube playlist: new videos are added, ones the creator removed leave the album, and anything a plan uses stays in that plan. The album menu also opens the playlist on YouTube or copies its link.
+- **Original titles**: when importing a playlist, choose whether videos keep the creator's own titles (the default) or YouTube's English or Polish translation. Titles imported in the wrong language before are put right.
+
+**Tags and themes**
+
+- **Themes**, a new kind of tag: Christmas, Halloween, Easter, Valentine's Day, New Year, summer, winter, movies and cartoons, video games, or your own. Recognised in video titles and playlist names, and available as a filter in the Library, Plans and the AI builder.
+- **Custom tags** of your own, per profile, in the tag editor and filters.
+- The tag editor folds its sections away, suggests tags as you type, and ticks upper or lower body when you pick arms or legs.
+
+**Home, mood and reminders**
+
+- **Arrange Home**: show, hide and reorder its sections, and add optional ones. Each profile keeps its own layout.
+- **Mood tracking**: note how you feel after a workout; Breakdown shows how often a workout lifted your mood and what helps most, and an optional "what made it rough?" step gives tailored tips.
+- **A daily reminder** from the desktop app: today's workout, or a nudge after a few quiet days. On or off and the time per profile in Settings, with a test button.
+
+**Library**
+
+- **Scanning**: a prompt to pick your videos folder when none is set, a Rescan button, an automatic scan (on start or hourly) and a progress popup you can close.
+- **Pinned folders** lead the Folders section.
+- Sort by most or least done everywhere, and by longest or shortest in the Library.
+
+**AI builder**
+
+- It reads what you write: "three runs a week for four weeks, 30 minutes, on a treadmill" fills in the steps for you.
+
+### Changed
+
+- **Shared plans keep everything**: exported plans carry your custom tags, themes, difficulty and cover picture. Importing adds the tags and themes the other person is missing and never removes any.
+- Automatic tagging recognises running, walking and kickboxing; dance and walking workouts also count as cardio, walking counts as no jumping, and a treadmill or exercise bike is picked up as equipment. Tags you set yourself are never taken away.
+- The Calendar's Week view shows each day as a card listing every video, and works with the TV remote. Long names slide gently to show the rest.
+- The empty Extra plan card opens a quick picker (favourites, recent, search) and can be closed.
+- The Log counts minutes for entries without a video in Breakdown's total time.
+
+### Fixed
+
+- Missing thumbnails, covers and profile pictures are rebuilt when needed instead of showing a broken image; YouTube videos added from a plan file or Free plans get their thumbnails straight away.
+- A frozen day now pauses the plan's rhythm instead of forcing a rest day after it.
+- Starting a finished plan again starts a fresh run, keeping the first run's log entries.
+- A new plan no longer takes the name of the last plan you edited.
+- Dark themes get a light date-picker icon.
+- On phones, the Library toolbar and Rescan button fit on screen.
+
 ## [2.3.0] - 2026-10-30
 
 MyFitnessPlan is now **HomeWorkoutHero**. Same app, new name: updating keeps all your plans, videos and progress. Plus a new Pumpkin Patch theme, and YouTube workouts that play like they do on YouTube.

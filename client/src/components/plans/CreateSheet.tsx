@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Download, HardDriveUpload, ListPlus, Sparkles } from 'lucide-react';
+import { Download, HardDriveUpload, Library, ListPlus, Sparkles } from 'lucide-react';
 
 interface Props {
   aiAvailable: boolean;
@@ -9,11 +9,12 @@ interface Props {
   onBuild: () => void;
   onAi: () => void;
   onImport: () => void;
+  onFreePlans: () => void;
   onBackup: () => void;
   onClose: () => void;
 }
 
-/** The phone's version of the desktop action row: one "+" opens all five. */
+/** The phone's version of the desktop action row: one "+" opens them all. */
 export default function CreateSheet(props: Props) {
   const { t } = useTranslation();
 
@@ -28,6 +29,7 @@ export default function CreateSheet(props: Props) {
   const items = [
     { icon: ListPlus, label: t('plans.build_btn'), primary: true, run: props.onBuild },
     ...(props.aiAvailable ? [{ icon: Sparkles, label: t('ai.build_btn'), run: props.onAi }] : []),
+    { icon: Library, label: t('free_plans.open_btn'), run: props.onFreePlans },
     { icon: Download, label: t('plans.import_csv'), run: props.onUpload },
     { icon: Download, label: t('plans.import_json'), run: props.onImport, divider: true },
     { icon: HardDriveUpload, label: t('transfer.backup_all_btn'), run: props.onBackup },

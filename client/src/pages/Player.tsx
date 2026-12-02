@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { profileStore } from '../lib/profileStorage';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useTranslation } from 'react-i18next';
@@ -35,7 +36,7 @@ const SPEEDS = [1, 1.25, 1.5];
 const PENDING_BEFORE = 'pendingMoodBefore';
 function readPendingBefore(key: string): Mood | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(PENDING_BEFORE) || 'null');
+    const saved = JSON.parse(profileStore.get(PENDING_BEFORE, { claim: true }) || 'null');
     return saved && saved.key === key && Date.now() - saved.at < 12 * 3600e3 ? asMood(saved.mood) : null;
   } catch {
     return null;
@@ -43,8 +44,8 @@ function readPendingBefore(key: string): Mood | null {
 }
 function writePendingBefore(key: string, mood: Mood | null) {
   try {
-    if (mood) localStorage.setItem(PENDING_BEFORE, JSON.stringify({ key, mood, at: Date.now() }));
-    else localStorage.removeItem(PENDING_BEFORE);
+    if (mood) profileStore.set(PENDING_BEFORE, JSON.stringify({ key, mood, at: Date.now() }));
+    else profileStore.remove(PENDING_BEFORE);
   } catch { /* not remembered; the Log can still take it */ }
 }
 
@@ -96,8 +97,8 @@ export default function Player() {
   // 0-1, kept between videos and visits.
   const [volume, setVolumeState] = useState(() => {
     try {
-      const saved = Number(localStorage.getItem('playerVolume'));
-      return Number.isFinite(saved) && saved >= 0 && saved <= 1 && localStorage.getItem('playerVolume') !== null ? saved : 1;
+      const saved = Number(profileStore.get('playerVolume'));
+      return Number.isFinite(saved) && saved >= 0 && saved <= 1 && profileStore.get('playerVolume') !== null ? saved : 1;
     } catch {
       return 1;
     }
@@ -804,7 +805,7 @@ export default function Player() {
       setMuted(false);
       if (videoRef.current) videoRef.current.muted = false;
     }
-    try { localStorage.setItem('playerVolume', String(v)); } catch { /* not remembered */ }
+    try { profileStore.set('playerVolume', String(v)); } catch { /* not remembered */ }
   };
   const silent = muted || volume === 0;
   const onScrub = (e: React.PointerEvent<HTMLDivElement>) => {

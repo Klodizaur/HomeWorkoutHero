@@ -12,6 +12,7 @@
  * redesign's default look) and an all-at-once page, chosen in AI settings.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { profileStore } from '../../lib/profileStorage';
 import type { ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -51,6 +52,8 @@ export interface AiPlanResult {
    * keeps following Settings.
    */
   workoutPattern: number[] | null;
+  /** The plan category its styles point to (cardio, strength…), '' when none clearly fits. */
+  category?: string;
 }
 
 interface Props {
@@ -69,6 +72,24 @@ interface Props {
  * twelve weeks at seven sessions a week, which is what the builder's week grid
  * can hold.
  */
+/** A week's rhythm for "N times a week", spread out so hard days get a rest between. */
+const PER_WEEK_PATTERNS: Record<number, number[]> = {
+  1: [1, 0, 0, 0, 0, 0, 0], 2: [1, 0, 0, 1, 0, 0, 0], 3: [1, 0, 1, 0, 1, 0, 0], 4: [1, 1, 0, 1, 1, 0, 0],
+  5: [1, 1, 0, 1, 1, 1, 0], 6: [1, 1, 1, 1, 1, 1, 0], 7: [1, 1, 1, 1, 1, 1, 1],
+};
+
+/** The plan category a set of styles points to, first match wins; '' when none clearly fits. */
+export function categoryForStyles(types: string[]): string {
+  const has = (...names: string[]) => names.some(n => types.includes(n));
+  if (has('Kids')) return 'kids';
+  if (has('Dance')) return 'dance';
+  if (has('Strength', 'Functional Strength Training', 'Calisthenics')) return 'strength';
+  if (has('Running', 'Walking', 'Cardio', 'HIIT', 'Tabata', 'Aerobics', 'Boxing', 'Indoor Cycling', 'Bootcamp', 'Circuit')) return 'cardio';
+  if (has('Stretching', 'Yoga', 'Mobility', 'Flexibility', 'Body & Mind')) return 'stretching';
+  if (has('Pilates', 'Barre')) return 'strength';
+  return '';
+}
+
 const MIN_WORKOUT_DAYS = 1;
 const MAX_WORKOUT_DAYS = 84;
 const DEFAULT_WORKOUT_DAYS = 12;
@@ -181,6 +202,9 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
   const [equipment, setEquipment] = useState<string[]>([]);
   const [trainingTypes, setTrainingTypes] = useState<string[]>([]);
   const [bodyParts, setBodyParts] = useState<string[]>([]);
+  const [themes, setThemes] = useState<string[]>([]);
+  // The goal text the steps were last filled from, so going back and on doesn't undo edits.
+  const goalApplied = useRef('');
   const [intensity, setIntensity] = useState('');
   // The person's own level, which steers which videos the builder prefers.
   const [level, setLevel] = useState('');
@@ -190,6 +214,7 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
   const [folderOff, setFolderOff] = useState<Record<string, boolean>>({});
 
   const [videos, setVideos] = useState<Video[]>([]);
+  const [videosLoaded, setVideosLoaded] = useState(false);
   const [error, setError] = useState('');
   const [phase, setPhase] = useState<Phase>('form');
   const [draft, setDraft] = useState<AiPlanResult | null>(null);
@@ -239,7 +264,8 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
     fetch('/api/library/videos')
       .then(r => r.json())
       .then((data: Video[]) => setVideos((data || []).filter(inLibrary)))
-      .catch(() => setVideos([]));
+      .catch(() => setVideos([]))
+      .finally(() => setVideosLoaded(true));
   }, [open, videos.length]);
 
   useEffect(() => {
@@ -296,7 +322,8 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
 
   // The album question only earns a step when there is more than one album to
   // choose between; with a single album it would be a page asking nothing.
-  const steps = STEP_ORDER.filter(key => key !== 'albums' || albums.length > 1);
+  // Counted from the start (while the library is still loading), so "Step 1 of 8" never turns into "of 7" or back.
+  const steps = STEP_ORDER.filter(key => key !== 'albums' || !videosLoaded || albums.length > 1);
 
   const stepAnswered = (key: StepKey): boolean => {
     if (OPTIONAL_STEPS.has(key)) return true;
@@ -362,7 +389,48 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
   const patternWorkoutDays = Math.max(workoutPattern.filter(Boolean).length, 1);
   const approxWeeks = Math.max(1, Math.ceil((workoutDays / patternWorkoutDays) * cycleLength / 7));
 
+  /**
+   * Fill the steps from what the goal says ("3 runs a week for 2 weeks, 30
+   * minutes, on my treadmill"), read by the server the same way video titles
+   * are tagged. Only once per wording, so edits made in later steps stay; and
+   * only what the text actually says — everything else keeps its value.
+   */
+  const applyGoal = async () => {
+    const text = description.trim();
+    if (!text || goalApplied.current === text) return;
+    goalApplied.current = text;
+    try {
+      const res = await fetch('/api/ai/parse-goal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) return;
+      const g = await res.json() as {
+        workoutDays?: number; perWeek?: number; minutes?: number; trainingTypes: string[]; equipment: string[];
+        bodyParts: string[]; themes: string[]; intensity?: string; level?: string;
+      };
+      if (g.perWeek && PER_WEEK_PATTERNS[g.perWeek]) {
+        setWorkoutPattern(PER_WEEK_PATTERNS[g.perWeek]);
+        setPatternCustom(true);
+        setPatternByWeek(false);
+      }
+      if (g.workoutDays) setWorkoutDays(clamp(g.workoutDays, MIN_WORKOUT_DAYS, MAX_WORKOUT_DAYS));
+      if (g.minutes) setMaxMinutes(clamp(Math.round(g.minutes / 5) * 5, 10, 90));
+      if (g.trainingTypes?.length) setTrainingTypes(g.trainingTypes);
+      if (g.equipment?.length) setEquipment(g.equipment.includes('mat') || g.equipment.length === 0 ? g.equipment : [...g.equipment, 'mat']);
+      if (g.bodyParts?.length) setBodyParts(g.bodyParts);
+      if (g.themes?.length) setThemes(g.themes);
+      if (g.intensity) setIntensity(g.intensity);
+      if (g.level) setLevel(g.level);
+    } catch {
+      // Offline or older server: the steps just keep their values.
+    }
+  };
+
   const handleGenerate = async () => {
+    // The all-at-once form may never have left the text box.
+    if (!guided) await applyGoal();
     setPhase('gen');
     setError('');
 
@@ -379,6 +447,7 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
           equipment,
           trainingTypes,
           bodyParts,
+          themes,
           intensity,
           level,
           includeAlbums: Object.keys(albumStates).filter(k => albumStates[k] === 'include'),
@@ -397,7 +466,7 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
         return;
       }
 
-      setDraft(toBuilderWeeks(data, videos, workoutDays, patternCustom ? workoutPattern : null));
+      setDraft({ ...toBuilderWeeks(data, videos, workoutDays, patternCustom ? workoutPattern : null), category: categoryForStyles(trainingTypes) });
       setPhase('done');
       madePlan.current = true;
     } catch {
@@ -427,7 +496,7 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
         body: JSON.stringify({
           name: draft.name.trim() || t('ai.default_plan_name'),
           startDate: localDateString(),
-          category: '',
+          category: draft.category || '',
           description: draft.summary || '',
           workoutPattern: draft.workoutPattern,
           days,
@@ -469,6 +538,7 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
           className="ai-textarea"
           value={description}
           onChange={e => setDescription(e.target.value)}
+          onBlur={() => { if (!guided) void applyGoal(); }}
           placeholder={t('ai.describe_placeholder')}
           maxLength={2000}
         />
@@ -612,6 +682,27 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
           </div>
         ))}
         {chipCount(trainingTypes.length, () => setTrainingTypes([]))}
+        {/* Optional: a season or a film/game to build around — its videos are picked first. */}
+        <div className="ai-chip-group">
+          <div className="ai-chip-group-label">{labels.sections.themes}</div>
+          <div className="ai-chips">
+            {catalog.themes.map(theme => {
+              const on = themes.includes(theme);
+              return (
+                <button
+                  type="button"
+                  key={theme}
+                  className={`ai-chip ai-chip--theme${on ? ' is-on' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => toggle(themes, theme, setThemes)}
+                >
+                  {on && <Check size={14} />}
+                  {labels.theme(theme)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     ),
 
@@ -768,6 +859,7 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
     { key: 'minutes', label: t('ai.summary_minutes'), value: `${maxMinutes} ${t('ai.minutes_unit')} · ${t(sessionBand(maxMinutes))}` },
     { key: 'equipment', label: t('ai.summary_equipment'), value: equipment.length ? equipment.map(labels.equipment).join(', ') : t('ai.summary_anything') },
     { key: 'styles', label: t('ai.summary_styles'), value: trainingTypes.map(labels.trainingType).join(', ') },
+    ...(themes.length ? [{ key: 'styles' as StepKey, label: labels.sections.themes, value: themes.map(labels.theme).join(', ') }] : []),
     { key: 'focus', label: t('ai.summary_focus'), value: bodyParts.map(labels.bodyPart).join(', ') },
     { key: 'intensity', label: t('ai.intensity_label'), value: intensity ? labels.intensity(intensity) : t('ai.any') },
     { key: 'level', label: t('ai.level_label'), value: level ? labels.level(level) : t('ai.any') },
@@ -890,7 +982,11 @@ export default function AiPlanModal({ open, onClose, onGenerated, onSaved }: Pro
                   type="button"
                   className="ai-next"
                   disabled={!stepAnswered(currentStep) || (isLastStep && !canGenerate)}
-                  onClick={() => (isLastStep ? handleGenerate() : setStepIndex(i => Math.min(steps.length - 1, i + 1)))}
+                  onClick={async () => {
+                    if (isLastStep) return handleGenerate();
+                    if (currentStep === 'describe') await applyGoal();
+                    setStepIndex(i => Math.min(steps.length - 1, i + 1));
+                  }}
                 >
                   {isLastStep ? t('ai.generate') : t('plans.builder_next')}
                   {isLastStep ? <Sparkles size={16} /> : <ArrowRight size={16} />}
@@ -974,7 +1070,7 @@ function toBuilderWeeks(
  */
 function albumCover(key: string, video: Video): string | null {
   try {
-    const stored = localStorage.getItem(`albumImage:${key}`);
+    const stored = profileStore.get(`albumImage:${key}`, { claim: true });
     if (stored) return stored;
   } catch {
     /* localStorage unavailable — fall back to the thumbnail */

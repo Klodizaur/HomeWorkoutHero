@@ -316,6 +316,7 @@
 .rx-tag--intensity { background: var(--t-tag-intensity-bg); color: var(--t-tag-intensity-ink); }
 .rx-tag--type { background: var(--t-tag-type-bg); color: var(--t-tag-type-ink); }
 .rx-tag--body { background: var(--t-tag-body-bg); color: var(--t-tag-body-ink); }
+.rx-tag--theme { background: var(--t-tag-theme-bg); color: var(--t-tag-theme-ink); }
 .rx-tag--gear { background: var(--t-tag-gear-bg); color: var(--t-tag-gear-ink); }
 
 /* --- Status badges: solid fill, white uppercase ----------------------------- */
@@ -334,6 +335,7 @@
 
 .rx-badge--main { background: var(--t-plan-main); }
 .rx-badge--extra { background: var(--t-plan-extra); }
+.rx-badge--break { background: var(--t-easy); }
 
 /* --- Duration badge: always bottom-right of a thumbnail --------------------- */
 .rx-thumb { position: relative; display: block; }
@@ -574,4 +576,6 @@ body:has(> .job:not(.job--scan), > .job-pill) > .job--scan { bottom: 200px; }
   .toaster { bottom: 84px; }
   .job { right: 12px; left: 12px; width: auto; bottom: 84px; max-width: none; }
   .job-pill { right: 12px; bottom: 84px; }
-  body:has(> .job:not(.job--scan), > .job-pill) > .job--scan { bottom: 250px; }}
+  body:has(> .job:not(.job--scan), > .job-pill) > .job--scan { bottom: 250px; }}/* A notice's own action (Undo). */
+.toast .toast-action { width: auto; height: 30px; margin: -5px 0; padding: 0 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); font: inherit; font-size: 13px; font-weight: 700; opacity: 1; }
+.toast .toast-action:hover { background: rgba(255, 255, 255, 0.24); }

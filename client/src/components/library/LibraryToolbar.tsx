@@ -11,7 +11,7 @@ export type LibraryView = 'grid' | 'list';
 export interface ActiveChip {
   key: string;
   label: string;
-  category: 'intensity' | 'type' | 'body' | 'gear' | 'length';
+  category: 'intensity' | 'type' | 'theme' | 'body' | 'gear' | 'length';
   remove: () => void;
 }
 
@@ -48,11 +48,11 @@ export function SortPill<T extends string>({ value, onChange, options }: { value
   const { t } = useTranslation();
   const current = options.find(o => o.value === value)?.label ?? '';
   return (
-    <div className="lib-sort">
+    <div className="lib-sort" title={current}>
       <ArrowUpDown size={15} />
-      <span>{current}</span>
+      <span className="lib-sort-label">{current}</span>
       <ChevronDown size={14} className="lib-sort-caret" />
-      <select value={value} onChange={e => onChange(e.target.value as T)} aria-label={t('library.sort')}>
+      <select value={value} onChange={e => onChange(e.target.value as T)} aria-label={`${t('library.sort')}: ${current}`}>
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </div>

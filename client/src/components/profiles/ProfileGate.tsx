@@ -3,6 +3,8 @@ import { fetchProfiles, PROFILE_REQUIRED_EVENT, ProfileInfo, ProfilesState } fro
 import ProfilePicker from './ProfilePicker';
 import WelcomeWizard from './WelcomeWizard';
 import { isTv } from '../../lib/tv';
+import { profileStore, setStorageProfile } from '../../lib/profileStorage';
+import i18n from '../../i18n';
 import '../../styles/profiles.css';
 
 interface ProfileContextValue extends ProfilesState {
@@ -62,11 +64,25 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(PROFILE_REQUIRED_EVENT, onRequired);
   }, [refresh]);
 
+  // Each profile's own language: theirs when they sign in, and kept as they change it.
+  const currentId = state?.currentId ?? null;
+  useEffect(() => {
+    if (!currentId) return;
+    setStorageProfile(currentId);
+    const mine = profileStore.get('language');
+    if (mine && mine !== i18n.language) void i18n.changeLanguage(mine);
+    const remember = (lng: string) => profileStore.set('language', lng);
+    i18n.on('languageChanged', remember);
+    return () => { i18n.off('languageChanged', remember); };
+  }, [currentId]);
+
   // A server that can't be reached shouldn't hide the app behind a blank
   // screen: render it, and let its own pages report the connection problem.
   if (!state) return failed ? <>{children}</> : null;
 
   const current = state.profiles.find(p => p.id === state.currentId) || null;
+  // What this browser remembers is kept per profile (lib/profileStorage).
+  if (current) setStorageProfile(current.id);
 
   if (!current) return <ProfilePicker state={state} onChanged={refresh} />;
   // The welcome is done on the computer; the TV just uses the profile as it is.

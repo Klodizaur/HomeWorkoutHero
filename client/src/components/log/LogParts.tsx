@@ -123,7 +123,10 @@ export function JournalGroup({ group, date, videosById, onSaveNote, onSaveMood, 
   const rows: { key: string; entry: LogEntry; title: string }[] = group.entries.map((entry, i) => ({
     key: entry.id,
     entry,
-    title: entry.videoFilename ? stripExt(entry.videoFilename) : group.nameLines[i] || group.nameLines[0] || t('profile.untitled_workout'),
+    // An activity or placeholder ticked on its own carries its own name.
+    title: entry.videoFilename ? stripExt(entry.videoFilename)
+      : entry.videoId && !entry.videoFilename && entry.workoutName ? entry.workoutName
+      : group.nameLines[i] || group.nameLines[0] || t('profile.untitled_workout'),
   }));
 
   // Entries without a video have no runtime of their own: their length is typed.

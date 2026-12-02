@@ -9,6 +9,7 @@ import {
   requireProfile, setProfileCookie, setProfileSetting,
 } from '../profiles.js';
 import { copyPlanTo } from '../planCopy.js';
+import { forgetCustomTags } from '../tags.js';
 import {
   backupFolder, backupFolderStats, buildProfileBackup, checkProfileBackup, DEFAULT_KEEP, describeBackup, restoreProfileBackup,
   writeProfileBackup,
@@ -322,8 +323,11 @@ export default async function (fastify: FastifyInstance) {
       db.prepare('DELETE FROM plan_completions WHERE profile_id = ?').run(id);
       db.prepare('DELETE FROM profile_settings WHERE profile_id = ?').run(id);
       db.prepare('DELETE FROM profile_videos WHERE profile_id = ?').run(id);
+      db.prepare('DELETE FROM custom_tags WHERE profile_id = ?').run(id);
+      db.prepare('DELETE FROM custom_activities WHERE profile_id = ?').run(id);
       db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     })();
+    forgetCustomTags();
 
     if (currentProfileId(request) === null) clearProfileCookie(reply);
     return reply.send({ success: true });
@@ -460,7 +464,7 @@ export default async function (fastify: FastifyInstance) {
     if (id !== current) return reply.code(403).send({ error: 'not_allowed' });
     const plans = db.prepare(`
       SELECT p.id, p.name, p.category, (SELECT COUNT(*) FROM workouts w WHERE w.plan_id = p.id) AS workout_count
-      FROM workout_plans p WHERE p.profile_id = ? ORDER BY p.uploaded_at DESC
+      FROM workout_plans p WHERE p.profile_id = ? AND COALESCE(p.is_break, 0) = 0 ORDER BY p.uploaded_at DESC
     `).all(id);
     return reply.send({ plans });
   });

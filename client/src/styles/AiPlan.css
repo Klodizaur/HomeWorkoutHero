@@ -411,3 +411,5 @@
 .ai-q--sub { margin-top: 18px; font-size: 18px; }
 .ai-level-seg { display: flex; flex-wrap: wrap; width: 100%; padding: 4px; border-radius: 14px; }
 .ai-level-seg button { flex: 1 1 auto; height: 40px; border-radius: 11px; font-size: 14px; padding: 0 12px; white-space: nowrap; }
+.ai-chip--theme { background: var(--t-tag-theme-bg); color: var(--t-tag-theme-ink); }
+.ai-chip--theme.is-on { background: var(--t-tag-theme-ink); color: #FFFFFF; }
