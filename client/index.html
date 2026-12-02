@@ -13,6 +13,9 @@
     <meta name="theme-color" content="#0f172a" />
     <link rel="apple-touch-icon" href="/logo.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The logo font ships with the app (public/fonts), so it works offline;
+         preloading it means the logo is drawn in it from the first frame. -->
+    <link rel="preload" href="/fonts/hwh-display-regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
