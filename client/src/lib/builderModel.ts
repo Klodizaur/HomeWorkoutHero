@@ -22,19 +22,98 @@ export interface BuilderDay {
    */
   workoutId?: string;
   /**
-   * A placeholder day's text ("Swimming", "Add videos later"): a day kept in
-   * the plan with no videos yet. Only used while the day has no videos.
+   * The day's activities (swimming) and placeholders (videos still to come),
+   * each with its place among the videos: `after` is how many of the day's
+   * videos come before it. Videos stay in `videoIds`, so everything that
+   * adds, removes or plays videos works as it always did.
    */
-  placeholder?: string;
-  /** How long the placeholder day takes, in minutes, when given. */
-  placeholderMinutes?: number;
-  /** 'activity' for a workout of its own (swimming); absent for a placeholder waiting for videos. */
-  placeholderKind?: 'activity';
+  notes?: BuilderNote[];
 }
 
-/** Whether a day has something to save: videos, or a placeholder's text. */
+export interface NoteTags { trainingType: string[]; bodyParts: string[]; equipment: string[]; intensity: string | null }
+
+export interface BuilderNote {
+  /** Stays the same through edits, so a ticked activity stays ticked. */
+  key: string;
+  type: 'activity' | 'placeholder';
+  text: string;
+  minutes?: number;
+  /** Which activity (a built-in key or your own activity's id). */
+  activity?: string;
+  tags: NoteTags;
+  after: number;
+}
+
+export const EMPTY_NOTE_TAGS: NoteTags = { trainingType: [], bodyParts: [], equipment: [], intensity: null };
+export const newNoteKey = () => `i${Math.random().toString(36).slice(2, 10)}`;
+
+/** A day's contents in order: each video (with its index in videoIds) and each note in its place. */
+export type DayEntry = { kind: 'video'; id: string; index: number } | { kind: 'note'; note: BuilderNote };
+
+export function dayEntries(day: BuilderDay): DayEntry[] {
+  const notes = day.notes || [];
+  const out: DayEntry[] = [];
+  for (let i = 0; i <= day.videoIds.length; i++) {
+    for (const note of notes) if (Math.min(note.after, day.videoIds.length) === i) out.push({ kind: 'note', note });
+    if (i < day.videoIds.length) out.push({ kind: 'video', id: day.videoIds[i], index: i });
+  }
+  return out;
+}
+
+/** The day rebuilt from its contents in a new order. */
+export function dayFromEntries(day: BuilderDay, entries: DayEntry[]): BuilderDay {
+  const videoIds: string[] = [];
+  const notes: BuilderNote[] = [];
+  for (const e of entries) {
+    if (e.kind === 'video') videoIds.push(e.id);
+    else notes.push({ ...e.note, after: videoIds.length });
+  }
+  return { ...day, videoIds, notes };
+}
+
+/** The day with a different list of videos; notes keep their places as far as they can. */
+export function withVideoIds(day: BuilderDay, videoIds: string[]): BuilderDay {
+  return { ...day, videoIds, notes: (day.notes || []).map(n => ({ ...n, after: Math.min(n.after, videoIds.length) })) };
+}
+
+/** The day without the video at `index`; notes after it move up with the rest. */
+export function withoutVideoAt(day: BuilderDay, index: number): BuilderDay {
+  return {
+    ...day,
+    videoIds: day.videoIds.filter((_, i) => i !== index),
+    notes: (day.notes || []).map(n => (n.after > index ? { ...n, after: n.after - 1 } : n)),
+  };
+}
+
+/** What the server stores: the day in order (see server/src/dayItems.ts). */
+export function dayItemsForSave(day: BuilderDay): unknown[] {
+  return dayEntries(day).map(e => e.kind === 'video'
+    ? { type: 'video', id: e.id }
+    : { type: e.note.type, key: e.note.key, text: e.note.text, minutes: e.note.minutes ?? null, activity: e.note.activity ?? null, tags: e.note.tags });
+}
+
+/** A saved day's items back into the builder. */
+export function dayFromItems(items: any[]): Pick<BuilderDay, 'videoIds' | 'notes'> {
+  const videoIds: string[] = [];
+  const notes: BuilderNote[] = [];
+  for (const it of items || []) {
+    if (it?.type === 'video' && typeof it.id === 'string') videoIds.push(it.id);
+    else if ((it?.type === 'activity' || it?.type === 'placeholder') && typeof it.text === 'string') {
+      notes.push({
+        key: typeof it.key === 'string' ? it.key : newNoteKey(), type: it.type, text: it.text,
+        minutes: typeof it.minutes === 'number' ? it.minutes : undefined,
+        activity: typeof it.activity === 'string' ? it.activity : undefined,
+        tags: { ...EMPTY_NOTE_TAGS, ...(it.tags || {}) },
+        after: videoIds.length,
+      });
+    }
+  }
+  return { videoIds, notes };
+}
+
+/** Whether a day has something to save: videos, or an activity or placeholder with text. */
 export const dayIsFilled = (day: BuilderDay): boolean =>
-  day.videoIds.length > 0 || Boolean(day.placeholder?.trim());
+  day.videoIds.length > 0 || Boolean(day.notes?.some(n => n.text.trim()));
 
 export interface BuilderWeek {
   name: string;

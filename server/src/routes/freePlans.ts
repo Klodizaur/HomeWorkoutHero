@@ -2,8 +2,7 @@
  * Free plans: ready-made plans published in the HomeWorkoutHero_Plans
  * repository, browsed and added from inside the app.
  *
- * The website proxies homeworkouthero.com/plans-feed/* to that repository's
- * files, and this reads the same feed: `index.json` lists the plans (with stats
+ * The app reads the published repository directly. `index.json` lists the plans (with stats
  * worked out from each file when it was published), and `plans/<slug>/plan.json`
  * is the plan itself, in the app's own export format. Adding one goes through
  * the same import as a plan file picked from disk.
@@ -17,9 +16,10 @@ import db from '../db.js';
 import { profileHook } from '../profiles.js';
 import { importPlans, validateExportFile } from '../planTransfer.js';
 import { backfillYoutubeThumbnails } from './external.js';
+import { VALID_BODY_PARTS } from '../tags.js';
 
 /** Where the feed lives. Overridable so a local copy can be tested before it's published. */
-export const feedBase = () => (process.env.HWH_PLANS_FEED || 'https://homeworkouthero.com/plans-feed').replace(/\/+$/, '');
+export const feedBase = () => (process.env.HWH_PLANS_FEED || 'https://raw.githubusercontent.com/Klodizaur/HomeWorkoutHero_Plans/main').replace(/\/+$/, '');
 
 const TIMEOUT_MS = 12_000;
 const INDEX_TTL_MS = 5 * 60_000;
@@ -41,9 +41,42 @@ export interface FreePlanEntry {
   file: string;
   cover: string | null;
   stats: { workouts: number; videos: number; sessionMinutes: number | null; weeks: number | null; rhythm: number[] | null };
-  tags: { trainingType: string[]; bodyParts: string[]; equipment: string[]; intensity: string[] };
+  tags: { trainingType: string[]; bodyParts: string[]; equipment: string[]; intensity: string[]; themes?: string[] };
   /** The plan's first few YouTube video IDs, for a cover collage when it has no cover. */
   preview?: string[];
+  /** At-a-glance facts the plan's author set (see the plans repo README). */
+  level?: string | null;
+  focus?: string[];
+  light?: boolean;
+  /** The older name for light. */
+  easy?: boolean;
+  noEquipment?: boolean;
+  noJumping?: boolean;
+  /** The language(s) its videos are in, as two-letter codes. */
+  languages?: string[];
+  /** Every category it's listed under (newer feeds); `category` is the first. */
+  categories?: string[];
+}
+
+const PLAN_LEVELS = ['beginner', 'intermediate', 'advanced'];
+
+/** The facts as the app shows them: only known values, so a typo in the feed shows nothing rather than nonsense. */
+export function planFacts(p: FreePlanEntry) {
+  const focus = (Array.isArray(p.focus) ? p.focus : [])
+    .filter((v): v is string => typeof v === 'string' && (VALID_BODY_PARTS as readonly string[]).includes(v))
+    .slice(0, 2);
+  const light = p.light === true || p.easy === true;
+  return {
+    level: typeof p.level === 'string' && PLAN_LEVELS.includes(p.level) ? p.level : null,
+    focus: focus.includes('full_body') ? ['full_body'] : focus,
+    light,
+    easy: light,
+    noEquipment: p.noEquipment === true,
+    noJumping: p.noJumping === true,
+    categories: (Array.isArray(p.categories) ? p.categories : p.category ? [p.category] : [])
+      .filter((c): c is string => typeof c === 'string' && Boolean(c.trim()) && c.length <= 60).slice(0, 12),
+    languages: (Array.isArray(p.languages) ? p.languages : []).filter((l): l is string => typeof l === 'string' && /^[a-z]{2}$/.test(l)).slice(0, 5),
+  };
 }
 
 class FeedError extends Error {}
@@ -105,6 +138,25 @@ async function loadPlanFile(entry: FreePlanEntry): Promise<unknown> {
 const coverUrl = (entry: FreePlanEntry) =>
   entry.cover && /^plans\/[a-z0-9-]+\/cover\.(jpe?g|png|webp)$/.test(entry.cover) ? `${feedBase()}/${entry.cover}` : null;
 
+/**
+ * A Christmas (or Disney, Shrek…) plan is that theme as a whole. The index
+ * already says so from the videos that were tagged; any video in the file that
+ * was missed gets the same Theme tags, so adding the plan tags every day.
+ */
+export function applyPlanThemes(file: { plans?: { workouts?: { videos?: { themes?: unknown }[] }[] }[] }, themes: string[] | undefined) {
+  const extra = (themes || []).filter((t): t is string => typeof t === 'string' && Boolean(t.trim())).slice(0, 6);
+  if (extra.length === 0) return file;
+  for (const plan of file.plans || []) {
+    for (const w of plan.workouts || []) {
+      for (const v of w.videos || []) {
+        const have = Array.isArray(v.themes) ? v.themes.filter((t): t is string => typeof t === 'string') : [];
+        v.themes = [...have, ...extra.filter(t => !have.includes(t))];
+      }
+    }
+  }
+  return file;
+}
+
 export default async function (fastify: FastifyInstance) {
   fastify.addHook('preHandler', profileHook);
 
@@ -128,6 +180,7 @@ export default async function (fastify: FastifyInstance) {
     return reply.send({
       plans: plans.map(p => ({
         ...p,
+        ...planFacts(p),
         coverUrl: coverUrl(p),
         preview: (Array.isArray(p.preview) ? p.preview : []).filter(id => typeof id === 'string' && YOUTUBE_ID.test(id)).slice(0, 4),
         ownPlanId: byName.get(p.name.trim().toLowerCase()) ?? null,
@@ -144,6 +197,7 @@ export default async function (fastify: FastifyInstance) {
       if (!entry) return reply.code(404).send({ error: 'not_found', code: 'not_found' });
       const validated = validateExportFile(await loadPlanFile(entry));
       if (!validated.ok) return reply.code(502).send({ error: 'feed_invalid', code: 'feed_invalid' });
+      applyPlanThemes(validated.file, entry.tags?.themes);
       const plan = validated.file.plans[0];
       const days = plan.workouts.map(w => ({
         name: w.name,
@@ -154,12 +208,30 @@ export default async function (fastify: FastifyInstance) {
           title: v.title,
           source: v.source,
           externalId: v.externalId ?? null,
+          channelName: typeof v.channelName === 'string' ? v.channelName : null,
           durationSeconds: typeof v.durationSeconds === 'number' ? v.durationSeconds : null,
           trainingType: v.trainingType ?? [],
           bodyParts: v.bodyParts ?? [],
+          themes: Array.isArray(v.themes) ? v.themes.filter((t: unknown) => typeof t === 'string').slice(0, 6) : [],
           equipment: v.equipment ?? [],
           intensity: v.intensity ?? null,
         })),
+        // The day in order, when the file lists it: videos by their place in
+        // `videos`, activities and placeholders with their text and minutes.
+        items: Array.isArray(w.items)
+          ? w.items.slice(0, 40).flatMap((it: any): Record<string, unknown>[] => it?.type === 'video' && Number.isInteger(it.index)
+            ? [{ type: 'video', index: it.index }]
+            : (it?.type === 'activity' || it?.type === 'placeholder') && typeof it.text === 'string'
+              ? [{
+                type: it.type, text: it.text.slice(0, 200), minutes: typeof it.minutes === 'number' ? it.minutes : null,
+                activity: typeof it.activity === 'string' && it.activity !== 'custom' ? it.activity : null,
+                tags: {
+                  trainingType: Array.isArray(it.tags?.trainingType) ? it.tags.trainingType.filter((v: unknown) => typeof v === 'string').slice(0, 6) : [],
+                  bodyParts: Array.isArray(it.tags?.bodyParts) ? it.tags.bodyParts.filter((v: unknown) => typeof v === 'string').slice(0, 6) : [],
+                },
+              }]
+              : [])
+          : null,
       }));
       return reply.send({ plan: { ...entry, coverUrl: coverUrl(entry) }, rhythm: plan.workoutPattern ?? null, days });
     } catch (err) {
@@ -176,7 +248,13 @@ export default async function (fastify: FastifyInstance) {
       if (!entry) return reply.code(404).send({ error: 'not_found', code: 'not_found' });
       const validated = validateExportFile(await loadPlanFile(entry));
       if (!validated.ok) return reply.code(502).send({ error: 'feed_invalid', code: 'feed_invalid' });
+      applyPlanThemes(validated.file, entry.tags?.themes);
       const { reports, planIds } = importPlans(request.profileId, validated.file);
+      // It goes under the category the library lists it under (Low-impact,
+      // Cardio…: translated, and the same for everyone), not whatever its
+      // maker happened to call theirs.
+      const category = entry.categories?.[0] ?? entry.category;
+      if (category && planIds[0]) db.prepare('UPDATE workout_plans SET category = ? WHERE id = ?').run(category, planIds[0]);
     // Plan files carry YouTube IDs, not pictures: fetch the thumbnails now.
     await backfillYoutubeThumbnails();
       return reply.send({ success: true, planId: planIds[0], name: reports[0]?.importedAs ?? entry.name });

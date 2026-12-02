@@ -2,6 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import db, { BACKUP_DIR, backupDatabase } from './db.js';
 import { getProfile, listProfiles, setProfileSetting } from './profiles.js';
+import { forgetCustomTags, isTagKind } from './tags.js';
+import { isIcon } from './activities.js';
 import { appVersion } from './version.js';
 
 /**
@@ -39,7 +41,17 @@ export interface ProfileBackup {
   videos: {
     id: string; filename: string; filepath: string; source: string; external_id: string | null;
     relative_path: string; is_favorite: number; in_library: number;
+    /** This profile's own tags on the video (null: as the video comes). Older backups don't have them. */
+    equipment?: string | null; training_type?: string | null; body_parts?: string | null; themes?: string | null; intensity?: string | null; level?: string | null;
+    /** The album this profile has it in, when that differs from where it first came in. Older backups don't have it. */
+    own_playlist_id?: string | null;
+    /** This profile's own description and album name (null: as the video comes). */
+    own_description?: string | null; own_playlist_title?: string | null;
   }[];
+  /** This profile's own tags. Older backups don't have them (the profile's list is then left as it is). */
+  customTags?: { kind: string; value: string }[];
+  /** This profile's own activities, by id (its plans' days point at them). Older backups don't have them. */
+  customActivities?: { id: string; label: string; icon: string }[];
   plans: Record<string, unknown>[];
   workouts: Record<string, unknown>[];
   history: Record<string, unknown>[];
@@ -66,7 +78,9 @@ export function buildProfileBackup(profileId: string): ProfileBackup {
     `).all(profileId, ...SCHEDULE_KEYS)) as ProfileBackup['settings'],
     videos: db.prepare(`
       SELECT v.id, v.filename, v.filepath, COALESCE(v.source, 'local') AS source, v.external_id,
-        pv.relative_path, pv.is_favorite, pv.in_library
+        pv.relative_path, pv.is_favorite, pv.in_library,
+        pv.equipment, pv.training_type, pv.body_parts, pv.themes, pv.intensity, pv.level,
+        pv.description AS own_description, pv.external_playlist_title AS own_playlist_title, pv.external_playlist_id AS own_playlist_id
       FROM profile_videos pv JOIN videos v ON v.id = pv.video_id WHERE pv.profile_id = ?
     `).all(profileId) as ProfileBackup['videos'],
     plans: db.prepare('SELECT * FROM workout_plans WHERE profile_id = ?').all(profileId) as Record<string, unknown>[],
@@ -75,6 +89,8 @@ export function buildProfileBackup(profileId: string): ProfileBackup {
     freezes: db.prepare(`SELECT * FROM plan_freezes WHERE plan_id IN (${planIds})`).all(profileId) as Record<string, unknown>[],
     log: db.prepare('SELECT * FROM workout_log WHERE profile_id = ?').all(profileId) as Record<string, unknown>[],
     completions: db.prepare('SELECT * FROM plan_completions WHERE profile_id = ?').all(profileId) as Record<string, unknown>[],
+    customTags: db.prepare('SELECT kind, value FROM custom_tags WHERE profile_id = ?').all(profileId) as { kind: string; value: string }[],
+    customActivities: db.prepare('SELECT id, label, icon FROM custom_activities WHERE profile_id = ?').all(profileId) as { id: string; label: string; icon: string }[],
   };
 }
 
@@ -179,10 +195,36 @@ export function restoreProfileBackup(profileId: string, backup: ProfileBackup): 
       const id = videoMap.get(v.id);
       if (!id) continue;
       db.prepare(`
-        INSERT OR REPLACE INTO profile_videos (profile_id, video_id, relative_path, is_favorite, in_library)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(profileId, id, v.relative_path || '', v.is_favorite ? 1 : 0, v.in_library === 0 ? 0 : 1);
+        INSERT OR REPLACE INTO profile_videos
+          (profile_id, video_id, relative_path, is_favorite, in_library, equipment, training_type, body_parts, themes, intensity, level,
+           description, external_playlist_title, external_playlist_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        profileId, id, v.relative_path || '', v.is_favorite ? 1 : 0, v.in_library === 0 ? 0 : 1,
+        ...(['equipment', 'training_type', 'body_parts', 'themes', 'intensity', 'level'] as const).map(c => (typeof v[c] === 'string' ? v[c] : null)),
+        typeof v.own_description === 'string' ? v.own_description : null,
+        typeof v.own_playlist_title === 'string' ? v.own_playlist_title : null,
+        typeof v.own_playlist_id === 'string' ? v.own_playlist_id : null,
+      );
       videos++;
+    }
+    if (Array.isArray(backup.customTags)) {
+      db.prepare('DELETE FROM custom_tags WHERE profile_id = ?').run(profileId);
+      const addTag = db.prepare('INSERT OR IGNORE INTO custom_tags (profile_id, kind, value) VALUES (?, ?, ?)');
+      for (const tag of backup.customTags) {
+        if (isTagKind(tag?.kind) && typeof tag.value === 'string' && tag.value.trim()) addTag.run(profileId, tag.kind, tag.value);
+      }
+      forgetCustomTags();
+    }
+    if (Array.isArray(backup.customActivities)) {
+      // Same ids, so the restored days find them; one that's someone else's id now is left out.
+      db.prepare('DELETE FROM custom_activities WHERE profile_id = ?').run(profileId);
+      const addActivity = db.prepare('INSERT OR IGNORE INTO custom_activities (id, profile_id, label, icon) VALUES (?, ?, ?, ?)');
+      for (const a of backup.customActivities) {
+        if (typeof a?.id === 'string' && /^a_[A-Za-z0-9_-]{4,40}$/.test(a.id) && typeof a.label === 'string' && a.label.trim()) {
+          addActivity.run(a.id, profileId, a.label.trim().slice(0, 40), isIcon(a.icon) ? a.icon : 'activity');
+        }
+      }
     }
     for (const row of backup.plans) insertRow('workout_plans', row, { profile_id: profileId });
     for (const row of backup.workouts) insertRow('workouts', row, { video_ids: remapList(row.video_ids) });

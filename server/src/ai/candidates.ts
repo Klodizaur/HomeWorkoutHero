@@ -43,6 +43,8 @@ export interface CandidateFilter {
   intensity: string;
   trainingTypes: string[];
   bodyParts: string[];
+  /** Themes asked for (christmas, video_games, or the profile's own). Optional for older callers. */
+  themes?: string[];
   /** The person's level: beginner, intermediate or advanced. Empty means any. Optional for older callers. */
   level?: string;
 }
@@ -55,6 +57,8 @@ export interface Candidate {
   equipment: string[];
   types: string[];
   parts: string[];
+  /** Christmas, a film or game it's built around. */
+  themes?: string[];
   intensity: string;
   album: string;
   /** Who the video suits — the user's own setting, else its profile's guess. */
@@ -162,6 +166,7 @@ export function selectCandidates(filter: CandidateFilter): CandidateSet {
       equipment: video.equipment,
       types: video.training_type,
       parts: video.body_parts,
+      ...(video.themes?.length ? { themes: video.themes } : {}),
       intensity: video.intensity,
       album: albumKeyForVideo(video),
       level: levelOf(video),
@@ -186,10 +191,12 @@ function levelScore(videoLevel: string, personLevel?: string): number {
 }
 
 function softScore(
-  video: { training_type: string[]; body_parts: string[]; intensity: string },
+  video: { training_type: string[]; body_parts: string[]; intensity: string; themes?: string[] },
   filter: CandidateFilter
 ): number {
   let score = 0;
+  // A theme asked for outweighs a style: "Christmas" means Christmas videos first.
+  for (const theme of filter.themes ?? []) if ((video.themes ?? []).includes(theme)) score += 3;
   if (filter.intensity && video.intensity === filter.intensity) score += 2;
   for (const type of filter.trainingTypes) if (video.training_type.includes(type)) score += 1;
   for (const part of filter.bodyParts) if (video.body_parts.includes(part)) score += 1;

@@ -1,9 +1,21 @@
 /* Take it easy: the sheet (TakeItEasySheet.tsx) and the Home banner. */
 
 .tie-eyebrow { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--t-easy); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.tie-body { gap: 22px; }
+.tie-body { gap: 22px; overflow-x: hidden; }
 .tie-step { display: flex; flex-direction: column; gap: 12px; }
 .tie-label { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--t-ink-muted); }
+
+/* Why */
+.tie-reasons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tie-reason { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1.5px solid var(--t-border); border-radius: 16px; background: var(--t-page); color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: border-color 0.2s, background-color 0.2s, transform 0.15s; }
+.tie-reason:hover { transform: translateY(-1px); }
+.tie-reason:active { transform: scale(0.97); }
+.tie-reason svg { transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tie-reason.is-on svg { transform: scale(1.15); }
+.tie-reason.is-easy svg { color: var(--t-easy); }
+.tie-reason.is-unwell svg { color: #C2410C; }
+.tie-reason.is-period svg { color: #C2447A; }
+.tie-reason.is-on { border-color: var(--t-easy); background: color-mix(in srgb, var(--t-easy) 10%, var(--t-surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-easy) 16%, transparent); }
 
 /* How long */
 .tie-days { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -30,8 +42,8 @@
 .tie-group { display: flex; flex-direction: column; gap: 8px; }
 .tie-group-title { font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
 .tie-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tie-group:first-child .tie-options { grid-template-columns: 1fr; }
-.tie-opt { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--t-border); border-radius: 16px; background: var(--t-page); color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.2s, background-color 0.2s, transform 0.15s, box-shadow 0.2s; }
+.tie-group:first-child .tie-options { grid-template-columns: minmax(0, 1fr); }
+.tie-opt { position: relative; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--t-border); border-radius: 16px; background: var(--t-page); color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.2s, background-color 0.2s, transform 0.15s, box-shadow 0.2s; }
 .tie-opt:hover:not(:disabled) { border-color: color-mix(in srgb, var(--t-easy) 60%, var(--t-border)); transform: translateY(-1px); }
 .tie-opt:active:not(:disabled) { transform: scale(0.985); }
 .tie-opt.is-on { border-color: var(--t-easy); background: color-mix(in srgb, var(--t-easy) 9%, var(--t-surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-easy) 16%, transparent); }
@@ -69,24 +81,36 @@
 
 .tie-go { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
-/* Home: the banner while a break runs or is coming up */
-.tie-banner { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 14px 16px; border-radius: var(--t-r-card); background: var(--t-easy-bg); border: 1px solid color-mix(in srgb, var(--t-easy) 25%, transparent); color: #24341E; animation: tie-drop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.tie-banner-icon { width: 42px; height: 42px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--t-easy); color: #FFFFFF; }
-.tie-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+/* Home and Calendar: the banner while a break runs or is coming up. Dressed
+   like the theme's own cards; green only where it means something (the leaf,
+   the days). */
+.tie-banner { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 14px 16px; border-radius: var(--t-r-card); background: var(--t-surface); border: 1px solid var(--t-border); color: var(--t-ink); animation: tie-drop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+[data-theme='midnight'] .tie-banner, [data-theme='sunset'] .tie-banner,
+[data-theme='forest'] .tie-banner, [data-theme='pumpkin-patch'] .tie-banner { background: var(--t-tint); border-color: transparent; }
+.tie-banner-icon { width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--t-easy); color: #FFFFFF; }
+.tie-banner-icon.is-unwell { background: #C2410C; }
+.tie-banner-icon.is-period { background: #C2447A; }
+.tie-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .tie-banner-text strong { font-size: 15px; }
-.tie-banner-text span { font-size: 13px; color: #4A5A43; }
-.tie-banner-track { display: flex; gap: 4px; }
-.tie-banner-track i { flex: 1; max-width: 28px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--t-easy) 22%, transparent); transition: background-color 0.4s; }
+.tie-banner-text span { font-size: 13px; line-height: 1.4; color: var(--t-ink-muted); }
+.tie-banner-track { display: flex; gap: 4px; margin-top: 4px; }
+.tie-banner-track i { flex: 1; max-width: 26px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--t-ink) 14%, transparent); transition: background-color 0.4s; }
 .tie-banner-track i.is-past { background: var(--t-easy); }
 .tie-banner-track i.is-now { background: var(--t-easy); animation: tie-breathe 2.4s ease-in-out infinite; }
-.tie-banner .rx-btn { flex-shrink: 0; background: #FFFFFF; color: #24341E; border-color: color-mix(in srgb, var(--t-easy) 35%, transparent); }
-.dash-plan-pill.is-break { background: color-mix(in srgb, var(--t-easy) 22%, transparent); color: color-mix(in srgb, var(--t-easy) 70%, var(--t-ink)); }
+.tie-banner-btn { flex-shrink: 0; height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--t-ink) 14%, transparent); color: var(--t-ink); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color 0.2s, color 0.2s, transform 0.12s; }
+.tie-banner-btn:hover:not(:disabled) { background: var(--t-easy); color: #FFFFFF; }
+.tie-banner-btn:active:not(:disabled) { transform: scale(0.96); }
+.tie-banner-btn:focus-visible { outline: 2px solid var(--t-easy); outline-offset: 2px; }
+.tie-banner-btn:disabled { opacity: 0.5; cursor: default; }
+/* Home: the pill naming a Take it easy workout */
+.dash-plan-pill.is-break { background: var(--t-easy); color: #FFFFFF; }
 .tie-entry { color: var(--t-easy); }
 .tie-entry svg { color: var(--t-easy); }
 @media (max-width: 600px) {
-  .tie-banner { flex-wrap: wrap; }
-  .tie-banner .rx-btn { width: 100%; justify-content: center; }
-  .tie-options { grid-template-columns: 1fr; }
+  .tie-banner { align-items: flex-start; flex-wrap: wrap; }
+  .tie-banner-text { flex: 1 1 calc(100% - 60px); }
+  .tie-banner-btn { margin-left: 54px; }
+  .tie-options { grid-template-columns: minmax(0, 1fr); }
   .tie-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -98,3 +122,26 @@
   .tie-day, .tie-opt, .tie-count, .tie-banner, .tie-banner-track i.is-now { animation: none; }
   .tie-seg-thumb, .tie-opt, .tie-opt-check { transition: none; }
 }
+
+/* The fixed start day, when the sheet was opened from a calendar day */
+.tie-from { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--t-easy) 10%, var(--t-surface)); border: 1px solid color-mix(in srgb, var(--t-easy) 30%, var(--t-border)); }
+.tie-from > span:first-child { font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
+.tie-from strong { font-size: 16px; }
+.tie-from-until { font-size: 14px; font-weight: 600; color: var(--t-ink-muted); }
+
+/* Calendar: "Swap days from here" on a day from today on */
+.tie-swap { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 1.5px dashed color-mix(in srgb, var(--t-easy) 55%, var(--t-border)); border-radius: var(--t-r-card); background: color-mix(in srgb, var(--t-easy) 8%, var(--t-surface)); color: var(--t-ink); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s; animation: tie-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+button.tie-swap:hover { border-style: solid; border-color: var(--t-easy); background: color-mix(in srgb, var(--t-easy) 14%, var(--t-surface)); transform: translateY(-1px); box-shadow: var(--t-shadow-lift); }
+button.tie-swap:active { transform: scale(0.985); }
+button.tie-swap:focus-visible { outline: 2px solid var(--t-easy); outline-offset: 2px; }
+.tie-swap.is-on { border-style: solid; cursor: default; }
+.tie-swap-icon { width: 38px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--t-easy); color: #FFFFFF; }
+.tie-swap-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tie-swap-text strong { font-size: 15px; }
+.tie-swap-text span { font-size: 13px; color: var(--t-ink-muted); }
+.tie-swap-go { flex-shrink: 0; padding: 8px 14px; border-radius: 999px; background: var(--t-easy); color: #FFFFFF; font-size: 14px; font-weight: 700; }
+.cal-sheet-body .tie-swap, .cal-body .tie-swap { margin-top: 4px; }
+.cal-easy-banner { margin-top: 12px; }
+.cal-easy-banner .tie-banner { margin-bottom: 0; }
+@media (max-width: 600px) { .tie-swap-go { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tie-swap { animation: none; transition: none; } }

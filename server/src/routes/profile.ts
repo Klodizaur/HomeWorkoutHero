@@ -3,6 +3,7 @@ import { parseMinutes } from '../minutes.js';
 import db from '../db.js';
 import { logVideoResolver } from './library.js';
 import { ownsWorkout, profileHook, PROFILE_VIDEOS } from '../profiles.js';
+import { dayDone } from '../dayItems.js';
 
 function parseJsonArray(value: unknown): string[] {
   if (typeof value !== 'string' || !value) return [];
@@ -81,10 +82,11 @@ export default async function (fastify: FastifyInstance) {
         COALESCE(pv.relative_path, v.relative_path) AS relative_path,
         v.source,
         v.external_playlist_title,
-        CASE WHEN l.is_manual = 1 AND l.video_id IS NULL THEN l.training_type ELSE v.training_type END AS training_type,
-        CASE WHEN l.is_manual = 1 AND l.video_id IS NULL THEN l.body_parts    ELSE v.body_parts    END AS body_parts,
-        CASE WHEN l.is_manual = 1 AND l.video_id IS NULL THEN l.intensity     ELSE v.intensity     END AS intensity,
-        CASE WHEN l.is_manual = 1 AND l.video_id IS NULL THEN l.equipment     ELSE v.equipment     END AS equipment
+        -- Not a video (a manual entry, an activity, a placeholder): its own tags.
+        CASE WHEN v.id IS NULL THEN l.training_type ELSE v.training_type END AS training_type,
+        CASE WHEN v.id IS NULL THEN l.body_parts    ELSE v.body_parts    END AS body_parts,
+        CASE WHEN v.id IS NULL THEN l.intensity     ELSE v.intensity     END AS intensity,
+        CASE WHEN v.id IS NULL THEN l.equipment     ELSE v.equipment     END AS equipment
       FROM workout_log l
       LEFT JOIN video_match m ON m.log_id = l.id
       LEFT JOIN videos v ON v.id = m.video_id
@@ -388,7 +390,7 @@ export default async function (fastify: FastifyInstance) {
       'SELECT id, name, is_active, category FROM workout_plans WHERE profile_id = ? AND COALESCE(is_break, 0) = 0 ORDER BY uploaded_at DESC'
     ).all(profileId) as any[];
     const workouts = db.prepare(
-      'SELECT id, plan_id, video_ids FROM workouts WHERE plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?)'
+      'SELECT id, plan_id, name, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items FROM workouts WHERE plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?)'
     ).all(profileId) as any[];
     const history = db.prepare(`
       SELECT workout_id, video_id FROM history
@@ -400,11 +402,7 @@ export default async function (fastify: FastifyInstance) {
 
     // Mirrors the schedule route: a day is done when it has a day-level mark, or
     // when every video on it has been marked.
-    const isWorkoutDone = (w: any): boolean => {
-      if (doneWorkouts.has(w.id)) return true;
-      const ids = parseJsonArray(w.video_ids);
-      return ids.length > 0 && ids.every(vid => doneVideos.has(`${w.id}:${vid}`));
-    };
+    const isWorkoutDone = (w: any): boolean => dayDone(w, doneWorkouts, doneVideos);
 
     const progress = plans.map(plan => {
       const own = workouts.filter(w => w.plan_id === plan.id);

@@ -1,17 +1,19 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import FreezePlanModal from '../components/FreezePlanModal';
-import { FreezeReason } from '../lib/freeze';
 import { useToday } from '../lib/dates';
 import { togglePlaceholderDone } from '../components/calendar/NoteDay';
 import TapeView from '../components/calendar/TapeView';
 import WeekView from '../components/calendar/WeekView';
 import GridView from '../components/calendar/GridView';
 import DayDetails from '../components/calendar/DayDetails';
-import { PlanSchedule, addDays, unionDates } from '../components/calendar/calendarModel';
+import { PlanSchedule, unionDates } from '../components/calendar/calendarModel';
 import '../styles/calendar.css';
-import { calendarSlotKey } from '../lib/takeItEasy';
+import { calendarSlotKey, EasyInfo } from '../lib/takeItEasy';
+import TakeItEasySheet from '../components/TakeItEasySheet';
+import EasyBanner from '../components/EasyBanner';
+import { RefreshCw } from 'lucide-react';
+import '../styles/take-it-easy.css';
 
 export default function Calendar() {
   const { t } = useTranslation();
@@ -20,26 +22,25 @@ export default function Calendar() {
   const [view, setView] = useState<CalendarViewKey | null>(null);
   // "all" shows every active plan together; otherwise a single plan's id.
   const [planFilter, setPlanFilter] = useState<string>('all');
-  // What the freeze sheet is about: which plan, from which day. `single` is the
-  // legacy grid card's own toggle, which only ever covers exactly one day.
-  const [freezeTarget, setFreezeTarget] = useState<{ planId: string; date: string; single: boolean } | null>(null);
-  const [freezeSaving, setFreezeSaving] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [tapeDate, setTapeDate] = useState<string | null>(null);
   // The day whose details popup is open (Week and Grid).
   const [detailsDate, setDetailsDate] = useState<string | null>(null);
+  // Take it easy: the break running or coming up, and the day being swapped from.
+  const [easy, setEasy] = useState<EasyInfo | null>(null);
+  const [swapDate, setSwapDate] = useState<string | null>(null);
   const today = useToday();
   const navigate = useNavigate();
 
   // A note day has nothing to play; it's marked done from the day itself.
-  const toggleNote = async (workoutId: string) => {
-    if (await togglePlaceholderDone(workoutId)) await loadSchedule();
+  const toggleNote = async (workoutId: string, part?: string) => {
+    if (await togglePlaceholderDone(workoutId, part)) await loadSchedule();
   };
 
   const loadSchedule = () =>
     fetch('/api/schedule')
       .then(res => res.json())
-      .then(data => setPlanSchedules(data.schedules || []))
+      .then(data => { setPlanSchedules(data.schedules || []); setEasy(data.takeItEasy ?? null); })
       .finally(() => setLoaded(true));
 
   useEffect(() => {
@@ -80,6 +81,31 @@ export default function Calendar() {
     setTapeDate(dates.includes(today) ? today : dates.find(d => d >= today) ?? dates[dates.length - 1]);
   }, [dates, today, tapeDate]);
 
+  // Opening the calendar (or switching view or plan) lands on today, or the next
+  // day with something on it, instead of week 1: far into a plan, that's a long
+  // scroll on a phone. Once per view and plan, so it never fights your scrolling.
+  const landedOn = useRef('');
+  useEffect(() => {
+    if (!loaded || !view || planSchedules.length === 0) return;
+    const key = `${view}|${planFilter}`;
+    if (landedOn.current === key) return;
+    // Tape opens on today by itself; remembering it means coming back to Week
+    // or Grid counts as a switch, and glides to today again.
+    if (view === 'tape') { landedOn.current = key; return; }
+    const frame = requestAnimationFrame(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('.cal-weeks [data-date]')];
+      const target = cells.find(el => (el.dataset.date || '') >= today) || cells[cells.length - 1];
+      if (!target) return;
+      landedOn.current = key;
+      // Already near the top of the screen: no jump needed.
+      if (target.getBoundingClientRect().top < window.innerHeight * 0.4) return;
+      // A smooth glide to today, unless the system asks for less motion.
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loaded, view, planFilter, planSchedules, today]);
+
   if (loaded && planSchedules.length === 0) {
     return (
       <div className="rx-wrap cal-empty-page">
@@ -93,23 +119,6 @@ export default function Calendar() {
   }
   if (!loaded || view === null) return null;
 
-  const handleFreeze = async (reason: FreezeReason, days: number) => {
-    if (!freezeTarget) return;
-    setFreezeSaving(true);
-    try {
-      const res = await fetch('/api/schedule/freeze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId: freezeTarget.planId, reason, days, startDate: freezeTarget.date }),
-      });
-      if (res.ok) {
-        setFreezeTarget(null);
-        loadSchedule();
-      }
-    } finally {
-      setFreezeSaving(false);
-    }
-  };
 
   const handleUnfreeze = async (planId: string, date: string) => {
     setBusyKey(`${planId}:${date}`);
@@ -121,7 +130,11 @@ export default function Calendar() {
     }
   };
 
-  const freezePlan = planSchedules.find(p => p.planId === freezeTarget?.planId);
+  // Swapping days pauses the main plan, so it's offered when there is one.
+  const mainPlan = planSchedules.find(p => p.slot === 'main') || null;
+  const extraPlan = planSchedules.find(p => p.slot === 'extra') || null;
+  const breakPlan = planSchedules.find(p => p.slot === 'break') || null;
+  const onSwap = mainPlan ? (date: string) => { setDetailsDate(null); setSwapDate(date); } : undefined;
 
   return (
     <div className="cal">
@@ -136,6 +149,22 @@ export default function Calendar() {
             ))}
           </div>
         </div>
+
+        {onSwap && !easy && (
+          <div className="cal-swap-row">
+            <button type="button" className="cal-swap-pill" onClick={() => onSwap(tapeDate && tapeDate >= today && view === 'tape' ? tapeDate : today)}>
+              <span className="cal-swap-pill-icon"><RefreshCw size={15} /></span>
+              <span className="cal-swap-pill-text">{t('easy.swap_go')}</span>
+              <span className="cal-swap-pill-hint">{t('easy.swap_hint')}</span>
+            </button>
+          </div>
+        )}
+
+        {easy && mainPlan && (
+          <div className="cal-easy-banner">
+            <EasyBanner easy={easy} mainPlanName={mainPlan.planName} todayName={breakPlan?.schedule.find(d => d.date === today)?.workout?.name ?? null} onChanged={loadSchedule} />
+          </div>
+        )}
 
         {planSchedules.length > 1 && (
           <div className="cal-chips">
@@ -163,10 +192,11 @@ export default function Calendar() {
               onSelect={setTapeDate}
               today={today}
               onOpen={(videoId, workoutId) => navigate(`/player/${videoId}/${workoutId}`)}
-              onFreeze={(planId, date) => setFreezeTarget({ planId, date, single: false })}
               onUnfreeze={handleUnfreeze}
               busyKey={busyKey}
               onToggleNote={toggleNote}
+              onSwap={onSwap}
+              easy={easy}
             />
           )}
         </div>
@@ -177,6 +207,7 @@ export default function Calendar() {
             today={today}
             onOpen={(videoId, workoutId) => navigate(`/player/${videoId}/${workoutId}`)}
             onDetails={setDetailsDate}
+            onToggleNote={toggleNote}
           />
         </div>
       ) : (
@@ -186,6 +217,7 @@ export default function Calendar() {
             today={today}
             onOpen={(videoId, workoutId) => navigate(`/player/${videoId}/${workoutId}`)}
             onDetails={setDetailsDate}
+            onToggleNote={toggleNote}
           />
         </div>
       )}
@@ -197,32 +229,26 @@ export default function Calendar() {
           today={today}
           onClose={() => setDetailsDate(null)}
           onOpen={(videoId, workoutId) => navigate(`/player/${videoId}/${workoutId}`)}
-          onFreeze={(planId, date) => { setDetailsDate(null); setFreezeTarget({ planId, date, single: false }); }}
           onUnfreeze={handleUnfreeze}
           busyKey={busyKey}
           onToggleNote={toggleNote}
+          onSwap={onSwap}
+          easy={easy}
         />
       )}
 
-      {freezeTarget && freezePlan && (
-        <FreezePlanModal
-          planName={freezePlan.planName}
-          saving={freezeSaving}
-          singleDay={freezeTarget.single}
-          startDate={freezeTarget.date}
-          // Frozen days pause the rhythm, so the plan picks up after the freeze
-          // exactly as it would have from the first frozen day: the same gap
-          // to its next workout day, moved to the end of the freeze.
-          resumeFor={days => {
-            const next = freezePlan.schedule.find(d => d.date >= freezeTarget.date && d.isWorkoutDay)?.date;
-            if (!next) return null;
-            const gap = Math.round((Date.parse(`${next}T00:00:00Z`) - Date.parse(`${freezeTarget.date}T00:00:00Z`)) / 86400000);
-            return addDays(freezeTarget.date, days + gap);
-          }}
-          onConfirm={handleFreeze}
-          onClose={() => setFreezeTarget(null)}
+      {swapDate && mainPlan && (
+        <TakeItEasySheet
+          mainPlanId={mainPlan.planId}
+          mainPlanName={mainPlan.planName}
+          extraPlanName={extraPlan?.planName ?? null}
+          startDate={swapDate}
+          pauseExtraDefault={planFilter !== 'all' && planFilter === extraPlan?.planId}
+          onClose={() => setSwapDate(null)}
+          onStarted={loadSchedule}
         />
       )}
+
     </div>
   );
 }

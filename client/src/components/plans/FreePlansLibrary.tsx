@@ -1,5 +1,5 @@
 /**
- * Free plans: ready-made plans published on homeworkouthero.com, browsed and
+ * Free plans: ready-made plans from the public catalogue, browsed and
  * added without leaving the app.
  *
  * Two views in one dialog: the list (search, filters, grid or list) and one
@@ -8,18 +8,40 @@
  * plan file, through the server (`/api/free-plans`).
  */
 import { useEffect, useMemo, useState } from 'react';
+import { profileStore } from '../../lib/profileStorage';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowLeft, CalendarRange, Check, ChevronRight, Clock, Dumbbell, Flame, HeartPulse, LayoutGrid, Library, List,
-  ListPlus, Play, RefreshCw, Search, SlidersHorizontal, StickyNote, Timer, WifiOff,
+  Activity, ArrowLeft, CalendarRange, Check, ChevronRight, Clock, Dumbbell, Flame, Footprints, HeartPulse, LayoutGrid,
+  Leaf, Library, List, ListPlus, Loader2, Music, PersonStanding, Play, Plus, RefreshCw, Search, SlidersHorizontal,
+  Smile, Sparkles, Timer, Waves, WifiOff, X,
 } from 'lucide-react';
 import YouTubeGlyph from '../icons/YouTubeGlyph';
+import { Line, PlaylistCover, PlaylistDays } from './PlanPreviewModal';
+import { groupBySlots } from '../../lib/builderModel';
 import Modal, { CloseButton } from '../modal/Modal';
 import { useMetaLabels } from '../../lib/labels';
-import { formatDuration } from '../../lib/videoTags';
+import PlanFacts, { PLAN_FLAGS, PLAN_LEVELS, PlanFactsData } from './PlanFacts';
 import '../../styles/freeplans.css';
 
-export interface FreePlan {
+/** A language's own name in the app's language ("pl" → "Polish" / "Polski"). */
+function languageName(code: string, uiLang: string): string {
+  try {
+    const name = new Intl.DisplayNames([uiLang], { type: 'language' }).of(code);
+    return name ? name.charAt(0).toUpperCase() + name.slice(1) : code;
+  } catch {
+    return code.toUpperCase();
+  }
+}
+
+/** Every category a plan is listed under: a plan mixing kinds (yoga and dance) is under each. */
+export const catsOf = (p: { category: string | null; categories?: string[] }): string[] =>
+  p.categories && p.categories.length ? p.categories : p.category ? [p.category] : [];
+
+export interface FreePlan extends PlanFactsData {
+  /** Every category it's listed under (newer feeds); `category` is the first. */
+  categories?: string[];
+  /** The language(s) its videos are in. */
+  languages?: string[];
   slug: string;
   name: string;
   category: string | null;
@@ -30,7 +52,7 @@ export interface FreePlan {
   added: string;
   coverUrl: string | null;
   stats: { workouts: number; videos: number; sessionMinutes: number | null; weeks: number | null };
-  tags: { trainingType: string[]; bodyParts: string[]; equipment: string[]; intensity: string[] };
+  tags: { trainingType: string[]; bodyParts: string[]; equipment: string[]; intensity: string[]; themes?: string[] };
   /** The plan's first few YouTube video IDs: its cover when it has no image of its own. */
   preview?: string[];
   /** This profile's plan of the same name, when it was added before. */
@@ -42,21 +64,60 @@ interface PreviewDay {
   placeholder: boolean;
   kind: 'placeholder' | 'activity' | null;
   minutes: number | null;
-  videos: { title: string; externalId: string | null; durationSeconds: number | null; trainingType: string[] }[];
+  videos: { title: string; externalId: string | null; durationSeconds: number | null; trainingType: string[]; channelName?: string | null }[];
+  /** The day in order, when the plan file lists it: videos by their place in `videos`. */
+  items?: ({ type: 'video'; index: number } | { type: 'activity' | 'placeholder'; text: string; minutes: number | null; activity: string | null; tags?: { trainingType?: string[]; bodyParts?: string[] } })[] | null;
 }
 
 type LoadState = 'loading' | 'ready' | 'offline';
 type View = 'grid' | 'list';
 const ALL = '__all';
+/** Plans without a category, as a section of their own. */
+const NONE = '__none';
+/** Plans a category's row shows before "View all". */
+const ROW_MAX = 6;
 const VIEW_KEY = 'freePlansView';
 
 /* --- Filters -----------------------------------------------------------------
-   Tag groups come from the plans' own videos; length groups are buckets. Within
-   a group any choice matches, across groups all must: "Cardio or HIIT, and short
-   sessions". */
-type TagGroup = 'trainingType' | 'bodyParts' | 'equipment';
-type Filters = { trainingType: string[]; bodyParts: string[]; equipment: string[]; session: string[]; length: string[] };
-const NO_FILTERS: Filters = { trainingType: [], bodyParts: [], equipment: [], session: [], length: [] };
+   Level, focus and "only show" come from what each plan's author set; length
+   groups are buckets; training types come from the plans' own videos. Within a
+   group any choice matches, across groups all must: "Beginner, and short
+   sessions". "Only show" is the exception: every flag picked must apply. */
+/** The main categories, in the order they're shown (the plans feed allows only these).
+ *  What's inside a plan (Yoga, HIIT…) is the Workout type filter, from its videos. */
+const MAIN_CATEGORIES = ['reduction', 'strength', 'cardio', 'dance', 'low-impact', 'stretching', 'yoga', 'balance', 'kids'];
+const mainRank = (c: string) => { if (c === SEASON) return -1; const i = MAIN_CATEGORIES.indexOf(c); return i === -1 ? 99 : i; };
+
+/**
+ * In season (as on the website): plans built around this time of year —
+ * Christmas from mid November, Halloween in October… — from their videos'
+ * Theme tags. They're the first category, named after the season, and step
+ * back by themselves when it's over.
+ */
+const SEASON = '__season';
+const SEASONS: [theme: string, from: string, to: string][] = [
+  ['christmas', '11-15', '12-31'], ['halloween', '10-01', '10-31'], ['valentines', '01-25', '02-14'], ['easter', '03-01', '04-25'],
+  ['new_year', '12-27', '01-15'], ['summer', '06-01', '08-31'], ['winter', '12-01', '02-28'],
+];
+/** The season now that some plan is themed for (the first, when two overlap), or null. */
+export function seasonTheme(plans: { tags: { themes?: string[] } }[], now = new Date()): string | null {
+  const md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const current = SEASONS.filter(([, from, to]) => (from <= to ? md >= from && md <= to : md >= from || md <= to));
+  return current.map(([theme]) => theme).find(theme => plans.some(p => (p.tags.themes || []).includes(theme))) ?? null;
+}
+type TagGroup = 'trainingType';
+type Filters = { level: string[]; focus: string[]; flags: string[]; lang: string[]; trainingType: string[]; session: string[]; length: string[]; equip: string[]; theme: string[] };
+const NO_FILTERS: Filters = { level: [], focus: [], flags: [], lang: [], trainingType: [], session: [], length: [], equip: [], theme: [] };
+
+/** The kit a plan's videos use beyond a mat (as on the website): a gym ball, a treadmill… */
+export const kitOf = (p: FreePlan): string[] => (p.tags.equipment || []).filter(v => v !== 'no_equipment' && v !== 'mat');
+const themesOf = (p: FreePlan): string[] => p.tags.themes || [];
+
+/** Each main category's picture, as on the website. */
+const CATEGORY_ICONS: Record<string, typeof Flame> = {
+  reduction: Flame, strength: Dumbbell, cardio: HeartPulse, dance: Music, 'low-impact': Footprints,
+  stretching: Waves, yoga: Leaf, balance: PersonStanding, kids: Smile, [SEASON]: Sparkles,
+};
 const SESSION_BUCKETS: { key: string; test: (minutes: number) => boolean }[] = [
   { key: 'short', test: m => m <= 20 },
   { key: 'medium', test: m => m > 20 && m <= 35 },
@@ -71,9 +132,14 @@ const MAX_TAG_OPTIONS = 12;
 
 function matchesFilters(p: FreePlan, f: Filters): boolean {
   const anyOf = (chosen: string[], values: string[]) => chosen.length === 0 || chosen.some(v => values.includes(v));
+  if (!anyOf(f.level, p.level ? [p.level] : [])) return false;
+  if (!anyOf(f.focus, p.focus || [])) return false;
+  if (!anyOf(f.lang, p.languages || [])) return false;
+  if (!f.flags.every(flag => p[flag as keyof PlanFactsData] === true)) return false;
   if (!anyOf(f.trainingType, p.tags.trainingType)) return false;
-  if (!anyOf(f.bodyParts, p.tags.bodyParts)) return false;
-  if (!anyOf(f.equipment, p.tags.equipment)) return false;
+  if (!anyOf(f.theme, themesOf(p))) return false;
+  // "none" is a plan needing no kit; anything else, a plan using that piece.
+  if (f.equip.length && !f.equip.some(v => (v === 'none' ? kitOf(p).length === 0 : kitOf(p).includes(v)))) return false;
   const m = p.stats.sessionMinutes;
   if (f.session.length && !(m && SESSION_BUCKETS.some(b => f.session.includes(b.key) && b.test(m)))) return false;
   const w = p.stats.weeks;
@@ -81,12 +147,11 @@ function matchesFilters(p: FreePlan, f: Filters): boolean {
   return true;
 }
 
-/** A tag group's choices: values some plans have but not all (those narrow nothing), most common first. */
+/** A tag group's choices: the values the plans have, most common first. */
 function tagOptions(plans: FreePlan[], group: TagGroup): string[] {
   const counts = new Map<string, number>();
   for (const p of plans) for (const v of new Set(p.tags[group])) counts.set(v, (counts.get(v) || 0) + 1);
   return [...counts.entries()]
-    .filter(([, n]) => n < plans.length)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, MAX_TAG_OPTIONS)
     .map(([v]) => v);
@@ -99,6 +164,7 @@ function categoryIcon(category: string | null) {
   const c = (category || '').toLowerCase();
   if (/reduc|burn|hiit/.test(c)) return Flame;
   if (/strength|core|siła/.test(c)) return Dumbbell;
+  if (/danc|taniec/.test(c)) return Music;
   if (/cardio|endurance/.test(c)) return HeartPulse;
   if (/20|min|quick/.test(c)) return Timer;
   if (/mobil|flex|stretch/.test(c)) return Activity;
@@ -136,16 +202,18 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
   const [state, setState] = useState<LoadState>('loading');
   const [plans, setPlans] = useState<FreePlan[]>([]);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState(ALL);
+  // The categories picked; none is all of them (as on the website: tap to add, tap again to take off).
+  const [cats, setCats] = useState<string[]>([]);
+  const toggleCat = (key: string) => setCats(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
   const [openSlug, setOpenSlug] = useState<string | null>(initialSlug ?? null);
   // Another link while the library is already open: go to that plan.
   useEffect(() => { if (initialSlug) setOpenSlug(initialSlug); }, [initialSlug]);
   const [view, setViewState] = useState<View>(() => {
-    try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
+    try { return profileStore.get(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
   });
   const setView = (next: View) => {
     setViewState(next);
-    try { localStorage.setItem(VIEW_KEY, next); } catch { /* memory only */ }
+    try { profileStore.set(VIEW_KEY, next); } catch { /* memory only */ }
   };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -166,20 +234,46 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
 
   const lang = i18n.language?.startsWith('pl') ? 'pl' : 'en';
   const summaryOf = (p: FreePlan) => (lang === 'pl' && p.summary.pl) || p.summary.en;
-  const categoryLabel = (key: string) => t(`plans.category_${key}`, { defaultValue: key });
+  // Categories are short codes ("movement breaks"); one this version doesn't
+  // know yet shows as written, but always capitalised.
+  const season = useMemo(() => seasonTheme(plans), [plans]);
+  const inSeason = (p: FreePlan) => season !== null && themesOf(p).includes(season);
+  const categoryLabel = (key: string) => key === SEASON ? labels.theme(season || '') :
+    t(`plans.category_${key.trim().toLowerCase().replace(/\s+/g, '_')}`, { defaultValue: key.charAt(0).toUpperCase() + key.slice(1) });
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const p of plans) if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [plans]);
+    for (const p of plans) for (const c of catsOf(p)) counts.set(c, (counts.get(c) || 0) + 1);
+    // A category every plan has filters nothing: it stays out of the row (as on the website).
+    const seasonal = plans.filter(inSeason).length;
+    return [...counts.entries(), ...(seasonal ? [[SEASON, seasonal] as [string, number]] : [])]
+      .filter(([c, n]) => n < plans.length || cats.includes(c))
+      .sort((a, b) => mainRank(a[0]) - mainRank(b[0]) || a[0].localeCompare(b[0]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plans, cats, season]);
 
-  const needle = query.trim().toLowerCase();
+  // Search ignores case and Polish letters, and looks at everything a card
+  // says, in both languages (as on the website): "pilka" finds Piłka
+  // gimnastyczna, "beginner" or "początkujący" the beginner plans.
+  const fold = (text: string) => text.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const tEn = i18n.getFixedT('en');
+  const tPl = i18n.getFixedT('pl');
+  const both = (key: string, fallback: string) => `${tEn(key, { defaultValue: fallback })} ${tPl(key, { defaultValue: fallback })}`;
+  const haystack = (p: FreePlan) => fold([
+    p.name, p.summary.en, p.summary.pl, p.description, ...p.credits.map(c => c.name),
+    ...p.tags.trainingType, ...p.tags.trainingType.map(v => both(`metadata.training_type.${v}`, v)),
+    ...catsOf(p).map(c => both(`plans.category_${c.replace(/\s+/g, '_')}`, c)),
+    ...kitOf(p).map(v => both(`metadata.equipment.${v}`, v.replace(/_/g, ' '))),
+    ...themesOf(p).map(v => both(`metadata.theme.${v}`, v)),
+    ...(p.focus || []).map(v => both(`metadata.body_part.${v}`, v.replace(/_/g, ' '))),
+    p.level ? both(`metadata.level.${p.level}`, p.level) : '',
+    p.level === 'beginner' ? 'poczatkujacy poczatkujacych easy latwy' : p.level === 'advanced' ? 'zaawansowany hard' : '',
+  ].filter(Boolean).join(' \n '));
+  const words = fold(query.trim()).split(/\s+/).filter(Boolean);
   const shown = plans.filter(p =>
-    (category === ALL || p.category === category)
+    (cats.length === 0 || catsOf(p).some(c => cats.includes(c)) || (cats.includes(SEASON) && inSeason(p)))
     && matchesFilters(p, filters)
-    && (!needle || [p.name, p.summary.en, p.summary.pl, p.description, ...p.credits.map(c => c.name), ...p.tags.trainingType]
-      .some(text => text?.toLowerCase().includes(needle)))
+    && (words.length === 0 || words.every(w => haystack(p).includes(w)))
   );
 
   // Every group offers only what the published plans actually have.
@@ -188,17 +282,79 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
       ({ key: group, title, options: tagOptions(plans, group).map(v => ({ value: v, label: label(v) })) });
     const bucketGroup = (key: 'session' | 'length', title: string, buckets: typeof SESSION_BUCKETS, value: (p: FreePlan) => number | null) =>
       ({ key, title, options: buckets.filter(b => plans.some(p => { const n = value(p); return n !== null && b.test(n); })).map(b => ({ value: b.key, label: t(`free_plans.${key}_${b.key}`) })) });
+    // Focus: every body part some plan names, most common first.
+    const focusCounts = new Map<string, number>();
+    for (const p of plans) for (const v of p.focus || []) focusCounts.set(v, (focusCounts.get(v) || 0) + 1);
+    const focus = [...focusCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v]) => v);
     return [
-      tagGroup('trainingType', labels.sections.trainingType, v => labels.trainingType(v)),
-      tagGroup('bodyParts', labels.sections.bodyParts, v => labels.bodyPart(v)),
-      tagGroup('equipment', labels.sections.equipment, v => labels.equipment(v)),
-      bucketGroup('session', t('free_plans.filter_session'), SESSION_BUCKETS, p => p.stats.sessionMinutes),
-      bucketGroup('length', t('free_plans.filter_length'), LENGTH_BUCKETS, p => p.stats.weeks),
-    ].filter(g => g.options.length > 1);
-  }, [plans, labels, t]);
+      // Language first: it decides whether a plan is any use at all.
+      { key: 'lang', title: t('free_plans.filter_language'), options: [...new Set(plans.flatMap(p => p.languages || []))].map(code => ({ value: code, label: languageName(code, i18n.language) })), min: 1 },
+      { key: 'level', title: t('free_plans.filter_level'), options: PLAN_LEVELS.filter(l => plans.some(p => p.level === l)).map(l => ({ value: l, label: labels.level(l) })), min: 1 },
+      { key: 'focus', title: t('free_plans.filter_focus'), options: focus.map(v => ({ value: v, label: labels.bodyPart(v) })), min: 1 },
+      // What you'll need: nothing, or each piece of kit some plan uses ("No equipment" lives here, not under "Only show").
+      { key: 'equip', title: t('free_plans.filter_equipment'), options: [
+        ...(plans.some(p => kitOf(p).length === 0) && plans.some(p => kitOf(p).length > 0) ? [{ value: 'none', label: labels.equipment('no_equipment') }] : []),
+        ...[...new Set(plans.flatMap(kitOf))].sort().map(v => ({ value: v, label: labels.equipment(v) })),
+      ], min: 1 },
+      { key: 'flags', title: t('free_plans.filter_flags'), options: PLAN_FLAGS.filter(f => f !== 'noEquipment' && plans.some(p => p[f])).map(f => ({ value: f, label: t(`free_plans.flag_${f}`) })), min: 0 },
+      { ...bucketGroup('session', t('free_plans.filter_session'), SESSION_BUCKETS, p => p.stats.sessionMinutes), min: 1 },
+      { ...bucketGroup('length', t('free_plans.filter_length'), LENGTH_BUCKETS, p => p.stats.weeks), min: 1 },
+      // Workout types, without the ones the category row already has (Strength, Cardio…) or "Only show" (No jumping).
+      { ...(g => ({ ...g, options: g.options.filter(o => o.value !== 'No Jumping' && !MAIN_CATEGORIES.some(c => categoryLabel(c).toLowerCase() === o.label.toLowerCase())) }))(tagGroup('trainingType', labels.sections.trainingType, v => labels.trainingType(v))), min: 1 },
+      // Last: a season or a film a plan is built around.
+      { key: 'theme', title: labels.sections.themes, options: [...new Set(plans.flatMap(themesOf))].map(v => ({ value: v, label: labels.theme(v) })).sort((a, b) => a.label.localeCompare(b.label)), min: 1 },
+    // Every group there's anything in: a filter that matches all of them still says what's on offer.
+    ].filter(g => g.options.length > 0);
+  }, [plans, labels, t, i18n.language]);
   const filterCount = Object.values(filters).reduce((n, list) => n + list.length, 0);
   const toggleFilter = (group: keyof Filters, value: string) =>
     setFilters(f => ({ ...f, [group]: f[group].includes(value) ? f[group].filter(v => v !== value) : [...f[group], value] }));
+
+  // As on the website: the plans are always under their category headings —
+  // only the picked categories when some are, each plan under each of its
+  // categories, plans with none last. Several sections are rows to swipe
+  // through; a single one is a grid or list, with the usual layout switch.
+  const sections = useMemo(() => {
+    const keys = [...new Set(shown.flatMap(catsOf))]
+      .filter(c => cats.length === 0 || cats.includes(c))
+      .sort((a, b) => mainRank(a) - mainRank(b) || a.localeCompare(b));
+    const list: { key: string; plans: FreePlan[] }[] = keys.map(key => ({ key, plans: shown.filter(p => catsOf(p).includes(key)) }));
+    // In season: first, the plans of the time of year.
+    const seasonal = shown.filter(inSeason);
+    if (seasonal.length && (cats.length === 0 || cats.includes(SEASON))) list.unshift({ key: SEASON, plans: seasonal });
+    const loose = shown.filter(p => catsOf(p).length === 0);
+    if (loose.length) list.push({ key: NONE, plans: loose });
+    return list;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, cats, season]);
+  const sectioned = sections.length > 1;
+  const single = sections.length === 1 ? sections[0] : null;
+  const resetAll = () => { setCats([]); setFilters(NO_FILTERS); setQuery(''); };
+
+  // Added from its "+": marked as yours here and on the Plans page.
+  const quickAdded = (p: FreePlan) => (planId: string) => { markAdded(p.slug, planId); onAdded(planId); };
+  const card = (p: FreePlan, extra = '') => (
+    <div key={p.slug} className={`fpl-card-wrap${extra ? ' fpl-card-wrap--row' : ''}`}>
+    <button type="button" className={`fpl-card${extra}`} onClick={() => setOpenSlug(p.slug)}>
+      <span className="fpl-cover">
+        <PlanCover plan={p} />
+        {p.ownPlanId && <span className="fpl-owned"><Check size={13} /><span>{t('free_plans.in_your_plans')}</span></span>}
+      </span>
+      <span className="fpl-card-body">
+        {catsOf(p).length > 0 && !extra && <span className="fpl-kicker">{catsOf(p).map(categoryLabel).join(' · ')}</span>}
+        <span className="fpl-name">{p.name}</span>
+        <PlanFacts plan={p} />
+        <span className="fpl-summary">{summaryOf(p)}</span>
+        <PlanStats plan={p} />
+        <span className="fpl-credit">
+          <YouTubeGlyph size={14} knockout="var(--t-surface)" />
+          <span>{p.credits.map(c => c.name).join(', ')}</span>
+        </span>
+      </span>
+    </button>
+    {!p.ownPlanId && <QuickAddButton plan={p} onAdded={quickAdded(p)} badge />}
+    </div>
+  );
 
   const open = plans.find(p => p.slug === openSlug) || null;
   const markAdded = (slug: string, planId: string) =>
@@ -256,14 +412,14 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
                     {filterCount > 0 && <span className="fpl-filter-count">{filterCount}</span>}
                   </button>
                 )}
-                <div className="rx-seg rx-seg--icons fpl-view" role="group" aria-label={t('free_plans.view')}>
+                {!sectioned && shown.length > 0 && <div className="rx-seg rx-seg--icons fpl-view" role="group" aria-label={t('free_plans.view')}>
                   <button type="button" className={view === 'grid' ? 'is-on' : ''} aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('plans.view_grid')} aria-label={t('plans.view_grid')}>
                     <LayoutGrid size={16} />
                   </button>
                   <button type="button" className={view === 'list' ? 'is-on' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')} title={t('plans.view_list')} aria-label={t('plans.view_list')}>
                     <List size={16} />
                   </button>
-                </div>
+                </div>}
               </div>
               {filtersOpen && (
                 <div className="fpl-filters">
@@ -282,18 +438,36 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
                       </div>
                     </div>
                   ))}
-                  {filterCount > 0 && (
-                    <button type="button" className="fpl-clear" onClick={() => setFilters(NO_FILTERS)}>{t('free_plans.clear_filters')}</button>
-                  )}
+                  <div className="fpl-filters-foot">
+                    {filterCount > 0 ? <button type="button" className="fpl-clear" onClick={() => setFilters(NO_FILTERS)}>{t('free_plans.clear_filters')}</button> : <span />}
+                    <button type="button" className="md-btn md-btn--primary fpl-filters-done" onClick={() => setFiltersOpen(false)}>{t('free_plans.show_plans', { count: shown.length })}</button>
+                  </div>
                 </div>
               )}
-              {categories.length > 1 && (
-                <div className="pl-cats">
-                  {[[ALL, plans.length] as [string, number], ...categories].map(([key, n]) => (
-                    <button key={key} type="button" className={`pl-cat${category === key ? ' is-on' : ''}`} onClick={() => setCategory(key)}>
-                      {key === ALL ? t('plans.filter_all') : categoryLabel(key)}<span>{n}</span>
+              {/* With the panel closed, what's picked stays in sight, each a tap to remove. */}
+              {!filtersOpen && filterCount > 0 && (
+                <div className="fpl-active">
+                  {filterGroups.flatMap(group => group.options.filter(o => filters[group.key as keyof Filters].includes(o.value)).map(o => (
+                    <button key={`${group.key}:${o.value}`} type="button" className="fpl-chip is-on" title={t('free_plans.remove_filter')} onClick={() => toggleFilter(group.key as keyof Filters, o.value)}>
+                      {o.label}<X size={13} />
                     </button>
-                  ))}
+                  )))}
+                  <button type="button" className="fpl-clear" onClick={() => setFilters(NO_FILTERS)}>{t('free_plans.clear_filters')}</button>
+                </div>
+              )}
+              {/* The main categories, each with its picture: tap to add one, again to take it off; All clears. */}
+              {categories.length > 0 && (
+                <div className="fpl-types" role="group" aria-label={t('free_plans.categories')}>
+                  {[ALL, ...categories.map(([key]) => key)].map(key => {
+                    const on = key === ALL ? cats.length === 0 : cats.includes(key);
+                    const Icon = key === ALL ? LayoutGrid : CATEGORY_ICONS[key] || Activity;
+                    return (
+                      <button key={key} type="button" className={`fpl-type${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => (key === ALL ? setCats([]) : toggleCat(key))}>
+                        <span className="fpl-type-ic"><Icon size={18} /></span>
+                        {key === ALL ? t('plans.filter_all') : categoryLabel(key)}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -307,47 +481,112 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
                 <button type="button" className="md-btn" onClick={() => load(true)}><RefreshCw size={16} />{t('free_plans.retry')}</button>
               </div>
             )}
-            {state === 'ready' && shown.length === 0 && <div className="fpl-state">{t('free_plans.no_match')}</div>}
+            {state === 'ready' && shown.length === 0 && (
+              <div className="fpl-state">
+                <span>{filterCount ? t('free_plans.no_match_filters') : t('free_plans.no_match')}</span>
+                <button type="button" className="md-btn" onClick={resetAll}>{t('free_plans.show_every_plan')}</button>
+              </div>
+            )}
 
-            {state === 'ready' && shown.length > 0 && view === 'grid' && (
-              <div className="fpl-grid">
-                {shown.map(p => (
-                  <button key={p.slug} type="button" className="fpl-card" onClick={() => setOpenSlug(p.slug)}>
-                    <span className="fpl-cover">
-                      <PlanCover plan={p} />
-                      {p.ownPlanId && <span className="fpl-owned"><Check size={13} /><span>{t('free_plans.in_your_plans')}</span></span>}
-                    </span>
-                    <span className="fpl-card-body">
-                      {p.category && <span className="fpl-kicker">{categoryLabel(p.category)}</span>}
-                      <span className="fpl-name">{p.name}</span>
-                      <span className="fpl-summary">{summaryOf(p)}</span>
-                      <PlanStats plan={p} />
-                      <span className="fpl-credit"><YouTubeGlyph size={14} knockout="var(--t-surface)" />{p.credits.map(c => c.name).join(', ')}</span>
-                    </span>
-                  </button>
+            {state === 'ready' && sectioned && (
+              <div className="fpl-sections">
+                {sections.map(sec => (
+                  <section key={sec.key} className="fpl-section">
+                    <div className="fpl-section-head">
+                      <h3>{sec.key === NONE ? t('free_plans.other') : categoryLabel(sec.key)}<span>{sec.plans.length}</span></h3>
+                      {cats.length === 0 && sec.plans.length > ROW_MAX && (
+                        <button type="button" className="rx-link fpl-section-all" onClick={() => setCats([sec.key])}>
+                          {t('free_plans.view_all')}<ChevronRight size={15} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="fpl-row-scroll">
+                      {(cats.length === 0 ? sec.plans.slice(0, ROW_MAX) : sec.plans).map(p => card(p, ' fpl-card--row'))}
+                    </div>
+                  </section>
                 ))}
               </div>
             )}
-            {state === 'ready' && shown.length > 0 && view === 'list' && (
+            {state === 'ready' && single && (
+              <div className="fpl-section-head fpl-section-head--solo">
+                <h3>{single.key === NONE ? t('free_plans.other') : categoryLabel(single.key)}<span>{single.plans.length}</span></h3>
+              </div>
+            )}
+            {state === 'ready' && !sectioned && shown.length > 0 && view === 'grid' && (
+              <div className="fpl-grid">
+                {shown.map(p => card(p))}
+              </div>
+            )}
+            {state === 'ready' && !sectioned && shown.length > 0 && view === 'list' && (
               <div className="fpl-list">
                 {shown.map(p => (
-                  <button key={p.slug} type="button" className="fpl-row" onClick={() => setOpenSlug(p.slug)}>
+                  <div key={p.slug} className="fpl-row-wrap">
+                  <button type="button" className={`fpl-row${p.ownPlanId ? '' : ' has-add'}`} onClick={() => setOpenSlug(p.slug)}>
                     <span className="fpl-cover fpl-cover--row"><PlanCover plan={p} /></span>
                     <span className="fpl-row-body">
-                      {p.category && <span className="fpl-kicker">{categoryLabel(p.category)}</span>}
+                      {catsOf(p).length > 0 && <span className="fpl-kicker">{catsOf(p).map(categoryLabel).join(' · ')}</span>}
                       <span className="fpl-name">{p.name}</span>
+                      <PlanFacts plan={p} />
                       <PlanStats plan={p} />
                       {p.ownPlanId && <span className="fpl-row-owned"><Check size={13} />{t('free_plans.in_your_plans')}</span>}
                     </span>
-                    <ChevronRight size={18} className="fpl-row-chevron" />
+                    {p.ownPlanId && <ChevronRight size={18} className="fpl-row-chevron" />}
                   </button>
+                  {!p.ownPlanId && <QuickAddButton plan={p} onAdded={quickAdded(p)} className="fpl-quick-add--row" />}
+                  </div>
                 ))}
               </div>
+            )}
+            {/* With categories picked, a pill stays at the bottom to go back to all of them. */}
+            {cats.length > 0 && !filtersOpen && (
+              <button type="button" className="fpl-clearcats" title={cats.map(categoryLabel).join(', ')} onClick={() => setCats([])}>
+                <span className="fpl-clearcats-what">{categoryLabel([...cats].sort((a, b) => mainRank(a) - mainRank(b))[0])}{cats.length > 1 ? ` +${cats.length - 1}` : ''}</span>
+                <span className="fpl-clearcats-go"><X size={14} />{t('free_plans.show_all_plans')}</span>
+              </button>
             )}
           </div>
         </>
       )}
     </Modal>
+  );
+}
+
+/**
+ * A small "+" on a free plan that adds it to your plans without opening its
+ * preview. Spins while adding; if it fails it turns red and says why on hover.
+ */
+export function QuickAddButton({ plan, onAdded, className = '', badge = false }: {
+  plan: FreePlan;
+  onAdded: (planId: string) => void;
+  className?: string;
+  /** On a card's cover: shaped like the "In your plans" badge it turns into, with a word when there's room. */
+  badge?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const add = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const res = await fetch(`/api/free-plans/${plan.slug}/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json();
+      if (!res.ok || !data.planId) throw new Error(data?.code);
+      onAdded(data.planId);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const label = failed ? t('plans.quick_add_failed') : t('free_plans.add');
+  return (
+    <button type="button" className={`${badge ? 'fpl-owned fpl-add-badge' : 'fpl-quick-add'}${failed ? ' is-error' : ''} ${className}`} onClick={add} disabled={busy} title={label} aria-label={`${label}: ${plan.name}`}>
+      {busy ? <Loader2 size={badge ? 13 : 16} className="fpl-spin" /> : <Plus size={badge ? 13 : 16} />}
+      {badge && <span>{t('free_plans.quick_add')}</span>}
+    </button>
   );
 }
 
@@ -371,9 +610,10 @@ function PlanPreview({ plan, summary, categoryLabel, onBack, onClose, onAdded, o
   onAdded: (planId: string) => void;
   onStart: (planId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const labels = useMetaLabels();
   const [days, setDays] = useState<PreviewDay[] | null>(null);
+  const [rhythm, setRhythm] = useState<number[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState('');
@@ -384,7 +624,7 @@ function PlanPreview({ plan, summary, categoryLabel, onBack, onClose, onAdded, o
     let live = true;
     fetch(`/api/free-plans/${plan.slug}`)
       .then(res => (res.ok ? res.json() : Promise.reject()))
-      .then(data => { if (live) setDays(data.days); })
+      .then(data => { if (live) { setDays(data.days); setRhythm(Array.isArray(data.rhythm) ? data.rhythm.map((v: unknown) => (v ? 1 : 0)) : null); } })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [plan.slug]);
@@ -405,26 +645,47 @@ function PlanPreview({ plan, summary, categoryLabel, onBack, onClose, onAdded, o
     }
   };
 
-  const topTags = [...plan.tags.trainingType.slice(0, 4).map(v => labels.trainingType(v)), ...plan.tags.equipment.slice(0, 2).map(v => labels.equipment(v))];
+  // The fuller picture, below the facts: what kinds of workout it mixes.
+  // What kinds of workout are inside, from the videos.
+  const topTags = plan.tags.trainingType.slice(0, 6).map(v => labels.trainingType(v));
+  const ytThumb = (id: string | null) => (id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null);
+
+  // Each day in order: its videos, activities and placeholders, as the plan file lists them.
+  const dayLines: Line[][] = (days || []).map(day => {
+    const video = (v: PreviewDay['videos'][number]): Line => ({ kind: 'video', thumb: ytThumb(v.externalId), title: v.title, seconds: v.durationSeconds, by: v.channelName || null });
+    if (day.items?.length) {
+      return day.items.flatMap((it): Line[] => it.type === 'video'
+        ? (day.videos[it.index] ? [video(day.videos[it.index])] : [])
+        : [{ kind: 'text', type: it.type, text: it.text, minutes: it.minutes, activity: it.activity,
+            tags: [...(it.tags?.trainingType || []).map(v => labels.trainingType(v)), ...(it.tags?.bodyParts || []).map(v => labels.bodyPart(v))].slice(0, 3) }]);
+    }
+    if (day.placeholder) return [{ kind: 'text', type: day.kind === 'activity' ? 'activity' : 'placeholder', text: day.name, minutes: day.minutes, activity: null, tags: [] }];
+    return day.videos.map(video);
+  });
+  const weeks = groupBySlots(dayLines.length, rhythm && rhythm.some(Boolean) ? rhythm : [1, 1, 1, 1, 1, 1, 1]).map(({ start, size }) => ({ start, size }));
+  const thumbs = [
+    ...(plan.preview || []).map(id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`),
+    ...(days || []).flatMap(d => d.videos).map(v => ytThumb(v.externalId)).filter((u): u is string => Boolean(u)),
+  ];
 
   return (
     <>
-      <div className="md-head fpl-head">
-        <button type="button" className="fpl-back" onClick={onBack} aria-label={t('free_plans.back')} title={t('free_plans.back')}>
-          <ArrowLeft size={20} />
-        </button>
-        <div className="md-head-text">
-          {plan.category && <div className="fpl-kicker">{categoryLabel(plan.category)}</div>}
-          <h2 className="md-title">{plan.name}</h2>
-        </div>
-        <CloseButton onClick={onClose} />
-      </div>
-      <div className="md-body fpl-body">
-        <div className="fpl-intro">
-          <p className="fpl-lede">{summary}</p>
+      <button type="button" className="ppx-x" onClick={onClose} aria-label={t('library.close')}><X size={18} /></button>
+      <div className="ppx">
+        <aside className="ppx-side">
+          <button type="button" className="fpl-back ppx-back" onClick={onBack} aria-label={t('free_plans.back')} title={t('free_plans.back')}>
+            <ArrowLeft size={18} /><span>{t('free_plans.back')}</span>
+          </button>
+          <PlaylistCover cover={plan.coverUrl} thumbs={thumbs} />
+          {catsOf(plan).length > 0 && <div className="ppx-badges">{catsOf(plan).map(c => <span key={c} className="ppx-badge ppx-badge--kind">{categoryLabel(c)}</span>)}</div>}
+          <h1 className="ppx-title">{plan.name}</h1>
+          <PlanFacts plan={plan} className="pf--preview" />
           <PlanStats plan={plan} />
+          <p className="ppx-desc">{summary}</p>
           {topTags.length > 0 && <div className="fpl-tags">{topTags.map(tag => <span key={tag}>{tag}</span>)}</div>}
-          {plan.description && plan.description !== summary && <p className="fpl-desc">{plan.description}</p>}
+          {/* The longer description is in the plan's own language: shown only when that's the app's. */}
+          {plan.description && plan.description !== summary && ((plan.languages || [])[0] || 'en') === (i18n.language?.startsWith('pl') ? 'pl' : 'en')
+            && <p className="ppx-desc">{plan.description}</p>}
           <p className="fpl-credits">
             <YouTubeGlyph size={15} knockout="var(--t-surface-warm)" />
             <span>
@@ -435,45 +696,12 @@ function PlanPreview({ plan, summary, categoryLabel, onBack, onClose, onAdded, o
             </span>
           </p>
           <p className="fpl-note">{t('free_plans.health')}</p>
-        </div>
-
-        <h3 className="fpl-days-title">{t('free_plans.days_title', { count: plan.stats.workouts })}</h3>
-        {failed && <div className="fpl-state"><WifiOff size={20} />{t('free_plans.preview_failed')}</div>}
-        {!days && !failed && <div className="fpl-state"><RefreshCw size={20} className="fpl-spin" />{t('free_plans.loading')}</div>}
-        {days && (
-          <ol className="fpl-days">
-            {days.map((day, i) => {
-              const total = day.videos.reduce((s, v) => s + (v.durationSeconds || 0), 0);
-              return (
-                <li key={i} className="fpl-day">
-                  <div className="fpl-day-head">
-                    <span className="fpl-day-n">{t('plans.details_day_n', { n: i + 1 })}</span>
-                    {total > 0 && <span className="fpl-day-len">{formatDuration(total)}</span>}
-                    {day.placeholder && day.minutes ? <span className="fpl-day-len">{t('calendar.note_minutes', { count: day.minutes })}</span> : null}
-                  </div>
-                  {day.placeholder ? (
-                    <div className="fpl-note-day">
-                      {day.kind === 'activity' ? <Activity size={16} /> : <StickyNote size={16} />}
-                      <span>{day.name}</span>
-                    </div>
-                  ) : (
-                    <ul className="fpl-videos">
-                      {day.videos.map((v, j) => (
-                        <li key={j}>
-                          <span className="fpl-thumb">
-                            {v.externalId ? <img src={`https://i.ytimg.com/vi/${v.externalId}/mqdefault.jpg`} alt="" loading="lazy" /> : <Play size={16} />}
-                          </span>
-                          <span className="fpl-video-title">{v.title}</span>
-                          {v.durationSeconds ? <span className="fpl-video-len">{formatDuration(v.durationSeconds)}</span> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
+        </aside>
+        <section className="ppx-list" aria-label={t('free_plans.days_title', { count: plan.stats.workouts })}>
+          {failed && <div className="fpl-state"><WifiOff size={20} />{t('free_plans.preview_failed')}</div>}
+          {!days && !failed && <div className="fpl-state"><RefreshCw size={20} className="fpl-spin" />{t('free_plans.loading')}</div>}
+          {days && <PlaylistDays days={dayLines.map((lines, i) => ({ key: String(i), lines }))} weeks={weeks} />}
+        </section>
       </div>
       <div className="md-foot md-foot--line fpl-foot">
         {addError && <span className="fpl-error" role="alert">{addError}</span>}

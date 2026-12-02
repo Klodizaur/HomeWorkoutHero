@@ -3,6 +3,9 @@
  * what the schedule says about a break that's running or coming up.
  * See server/src/takeItEasy.ts.
  */
+import type { TFunction } from 'i18next';
+import { confirmDialog } from './confirm';
+
 export type Slot = 'main' | 'extra' | 'break';
 
 export interface EasyInfo {
@@ -14,6 +17,8 @@ export interface EasyInfo {
   resumes: string;
   planId: string | null;
   planName: string | null;
+  /** Why: 'easy', 'unwell' or 'period'. */
+  reason?: string;
 }
 
 /** "Main" / "Extra" / "Take it easy", as the soft pills say it. */
@@ -37,4 +42,20 @@ export async function endTakeItEasy(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Ask before ending a break: say what's left of it, and that the plan carries
+ * on from today. Resolves true to go ahead.
+ */
+export function confirmEndBreak(t: TFunction, easy: EasyInfo | null, mainPlanName: string): Promise<boolean> {
+  const running = Boolean(easy && easy.day >= 1);
+  // Ending a running break also gives today back to the plan.
+  const left = easy ? (running ? easy.days - easy.day + 1 : easy.days) : 0;
+  return confirmDialog({
+    title: t(running ? 'easy.confirm_back_title' : 'easy.confirm_cancel_title', { plan: mainPlanName }),
+    message: t(running ? 'easy.confirm_back_text' : 'easy.confirm_cancel_text', { plan: mainPlanName, count: left }),
+    confirmLabel: t(running ? 'easy.back' : 'easy.back_soon'),
+    cancelLabel: t('easy.keep_break'),
+  });
 }

@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, X } from 'lucide-react';
 import { FreePlan, PlanCover, PlanStats } from './FreePlansLibrary';
+import PlanFacts from './PlanFacts';
 import '../../styles/freeplans.css';
 
 const SHOWN = 4;
@@ -16,7 +17,8 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
   /** Open the library on one plan's preview. */
   onOpen: (slug: string) => void;
   onBrowse: () => void;
-  onHide: () => void;
+  /** The ×: on the Plans page. Home hides its sections from Customise instead, so it passes none. */
+  onHide?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [plans, setPlans] = useState<FreePlan[] | null>(null);
@@ -40,9 +42,11 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
       <div className="fps-head">
         <h3 className="rx-section-title">{t('free_plans.strip_title')}</h3>
         <button type="button" className="rx-link" onClick={onBrowse}>{t('free_plans.view_all')}</button>
-        <button type="button" className="fps-close" onClick={onHide} aria-label={t('free_plans.strip_hide')} title={t('free_plans.strip_hide')}>
-          <X size={16} />
-        </button>
+        {onHide && (
+          <button type="button" className="fps-close" onClick={onHide} aria-label={t('free_plans.strip_hide')} title={t('free_plans.strip_hide')}>
+            <X size={16} />
+          </button>
+        )}
       </div>
       <div className="fps-row">
         {shown.map(p => (
@@ -53,6 +57,7 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
             </span>
             <span className="fps-body">
               <span className="fps-name">{p.name}</span>
+              <PlanFacts plan={p} />
               <span className="fps-sum">{(pl && p.summary.pl) || p.summary.en}</span>
               <PlanStats plan={p} />
             </span>

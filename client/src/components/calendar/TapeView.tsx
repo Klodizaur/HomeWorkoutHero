@@ -1,14 +1,15 @@
 import { ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Leaf, Moon, Play, Snowflake, Sun } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Moon, Play, Snowflake, Sun } from 'lucide-react';
 import { useMetaLabels } from '../../lib/labels';
 import { useIsMobile } from '../../lib/useIsMobile';
 import { TagRow } from '../library/LibraryCards';
-import {
-  PlanSchedule, ScheduleDay, nextWorkoutAfter, parseDay, scheduleVideoTags, unionDates, workoutState,
-} from './calendarModel';
+import { PlanSchedule, ScheduleDay, nextWorkoutAfter, parseDay, scheduleVideoTags, unionDates, workoutState, itemsOf, textItemsOf } from './calendarModel';
 import { NoteEntry } from './NoteDay';
-import { calendarSlotKey } from '../../lib/takeItEasy';
+import { calendarSlotKey, EasyInfo } from '../../lib/takeItEasy';
+import PausedIcon from '../PausedIcon';
+import { pausedLabelKey } from '../../lib/freeze';
+import { SwapDaysCard } from '../EasyBanner';
 
 interface Props {
   plans: PlanSchedule[];
@@ -16,12 +17,15 @@ interface Props {
   onSelect: (date: string) => void;
   today: string;
   onOpen: (videoId: string, workoutId: string) => void;
-  onFreeze: (planId: string, date: string) => void;
   onUnfreeze: (planId: string, date: string) => void;
   /** `${planId}:${date}` of the day being unfrozen, so only its button disables. */
   busyKey: string | null;
   /** Marks a note (placeholder) day done or not, then refreshes. */
-  onToggleNote?: (workoutId: string) => Promise<unknown> | void;
+  onToggleNote?: (workoutId: string, part?: string) => Promise<unknown> | void;
+  /** Swap the days from a day on for a lighter plan (Take it easy). Absent: not offered. */
+  onSwap?: (date: string) => void;
+  /** The break running or coming up, if any: the swap card says so instead. */
+  easy?: EasyInfo | null;
 }
 
 const planTag = (slot: 'main' | 'extra' | 'break') => slot;
@@ -30,7 +34,7 @@ const planTag = (slot: 'main' | 'extra' | 'break') => slot;
  * The tape: a strip of day pills grouped into week bands, and beneath it the
  * open day — one card per plan that has something on it.
  */
-export default function TapeView({ plans, selectedDate, onSelect, today, onOpen, onFreeze, onUnfreeze, busyKey , onToggleNote}: Props) {
+export default function TapeView({ plans, selectedDate, onSelect, today, onOpen, onUnfreeze, busyKey , onToggleNote, onSwap, easy = null }: Props) {
   const { t, i18n } = useTranslation();
   const isMobile = useIsMobile();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -65,21 +69,40 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
   const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
     parseDay(date).toLocaleDateString(i18n.language, options);
 
+  /**
+   * At most three small marks under a day, however many plans run on it:
+   * duplicates merge (a paused plan and its lighter workout are one leaf),
+   * and anything past three becomes "+".
+   */
   const dayMarks = (date: string, selected: boolean) => {
-    const marks: ReactElement[] = [];
+    type Mark = 'easy' | 'main' | 'extra' | 'frozen' | 'done';
+    const pending = new Set<Mark>();
+    const info = new Set<Mark>();
+    let done = 0;
+    let breakReason: string | null = 'easy';
     for (const { plan, days } of byPlan) {
       const day = days.get(date);
       if (!day) continue;
-      if (day.frozen) {
-        marks.push(day.frozen === 'easy'
-          ? <Leaf key={plan.planId} size={12} className={`cal-mark cal-mark--easy${selected ? ' is-sel' : ''}`} />
-          : <Snowflake key={plan.planId} size={12} className={`cal-mark cal-mark--frozen${selected ? ' is-sel' : ''}`} />);
-      } else if (day.isWorkoutDay) {
-        marks.push(day.workout?.isCompleted
-          ? <Check key={plan.planId} size={12} strokeWidth={3} className={`cal-mark cal-mark--done${selected ? ' is-sel' : ''}`} />
-          : <span key={plan.planId} className={`cal-dot cal-dot--${planTag(plan.slot)}`} />);
+      if (day.frozen) { info.add(day.breakDay ? 'easy' : 'frozen'); if (day.breakDay) breakReason = day.frozen; }
+      else if (day.isWorkoutDay && day.workout) {
+        if (day.workout.isCompleted) done++;
+        else pending.add(plan.slot === 'break' ? 'easy' : plan.slot);
       }
     }
+    // Everything on the day done: one tick says it all.
+    const found = pending.size === 0 && done > 0
+      ? new Set<Mark>(['done'])
+      : new Set<Mark>([...pending, ...info, ...(done > 0 ? ['done' as Mark] : [])]);
+    const list = (['easy', 'main', 'extra', 'frozen', 'done'] as Mark[]).filter(m => found.has(m));
+    const shown = list.length > 3 ? list.slice(0, 2) : list;
+    const sel = selected ? ' is-sel' : '';
+    const marks: ReactElement[] = shown.map(m =>
+      m === 'easy' ? <span key={m} className={`cal-mark cal-mark--easy${sel}`}><PausedIcon reason={breakReason} size={12} /></span>
+      : m === 'frozen' ? <Snowflake key={m} size={12} className={`cal-mark cal-mark--frozen${sel}`} />
+      : m === 'done' ? <Check key={m} size={12} strokeWidth={3} className={`cal-mark cal-mark--done${sel}`} />
+      : <span key={m} className={`cal-dot cal-dot--${m}`} />
+    );
+    if (list.length > 3) marks.push(<span key="more" className={`cal-mark-more${sel}`}>+</span>);
     return marks;
   };
 
@@ -152,7 +175,8 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
                 key={key}
                 plan={plan}
                 frozen={Boolean(day.frozen)}
-                easy={day.frozen === 'easy'}
+                easy={Boolean(day.breakDay)}
+                reason={day.frozen}
                 note={next
                   ? t(day.frozen ? 'calendar.workouts_continue' : 'calendar.next_workout', {
                       date: fmt(next, { weekday: 'long', day: 'numeric', month: 'short' }),
@@ -169,7 +193,10 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
             return (
               <div key={key} className="cal-entry cal-entry--rest rx-card cal-entry--note">
                 <PlanLine plan={plan} />
-                <NoteEntry text={w.name} done={Boolean(w.isCompleted)} minutes={w.minutes} kind={w.kind} iconSize={22} onToggle={onToggleNote ? () => onToggleNote(w.id) : undefined} />
+                {itemsOf(w).map(it => it.type === 'video' ? null : (
+                  <NoteEntry key={it.key} text={it.text} done={it.isCompleted} minutes={it.minutes} kind={it.type} activity={it.activity} iconSize={22}
+                    onToggle={onToggleNote ? () => onToggleNote(w.id, it.part ?? undefined) : undefined} />
+                ))}
               </div>
             );
           }
@@ -181,7 +208,7 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
               day={day}
               today={today}
               onOpen={onOpen}
-              onFreeze={() => onFreeze(plan.planId, selectedDate)}
+              onToggleNote={onToggleNote}
             />
           );
         })}
@@ -189,6 +216,8 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
         {byPlan.every(({ days }) => !days.has(selectedDate)) && (
           <div className="cal-none">{t('calendar.no_workouts_day')}</div>
         )}
+
+        {onSwap && <SwapDaysCard key={selectedDate} date={selectedDate} today={today} easy={easy} onSwap={onSwap} />}
       </div>
     </div>
   );
@@ -204,16 +233,16 @@ function PlanLine({ plan, suffix }: { plan: PlanSchedule; suffix?: string }) {
   );
 }
 
-function RestEntry({ plan, frozen, easy = false, note, busy, onUnfreeze }: {
-  plan: PlanSchedule; frozen: boolean; easy?: boolean; note: string; busy: boolean; onUnfreeze: () => void;
+function RestEntry({ plan, frozen, easy = false, reason = null, note, busy, onUnfreeze }: {
+  plan: PlanSchedule; frozen: boolean; easy?: boolean; reason?: string | null; note: string; busy: boolean; onUnfreeze: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="cal-entry cal-entry--rest rx-card">
-      <div className={`cal-rest-icon${easy ? ' is-easy' : frozen ? ' is-frozen' : ''}`}>{easy ? <Leaf size={22} /> : frozen ? <Snowflake size={22} /> : <Moon size={22} />}</div>
+      <div className={`cal-rest-icon${easy ? ' is-easy' : frozen ? ' is-frozen' : ''}`}>{frozen ? <PausedIcon reason={reason} size={22} /> : <Moon size={22} />}</div>
       <div className="cal-rest-text">
         <PlanLine plan={plan} />
-        <div className="cal-rest-title">{t(easy ? 'easy.frozen_day' : frozen ? 'calendar.frozen' : 'calendar.rest_day')}</div>
+        <div className="cal-rest-title">{t(frozen ? pausedLabelKey(reason) : 'calendar.rest_day')}</div>
         {note && <div className="cal-rest-note">{note}</div>}
       </div>
       {/* A Take it easy day ends from Home's banner, for the whole break at once. */}
@@ -226,9 +255,10 @@ function RestEntry({ plan, frozen, easy = false, note, busy, onUnfreeze }: {
   );
 }
 
-function WorkoutEntry({ plan, day, today, onOpen, onFreeze }: {
+function WorkoutEntry({ plan, day, today, onOpen, onToggleNote }: {
   plan: PlanSchedule; day: ScheduleDay; today: string;
-  onOpen: (videoId: string, workoutId: string) => void; onFreeze: () => void;
+  onOpen: (videoId: string, workoutId: string) => void;
+  onToggleNote?: (workoutId: string, part?: string) => Promise<unknown> | void;
 }) {
   const { t } = useTranslation();
   const labels = useMetaLabels();
@@ -293,6 +323,11 @@ function WorkoutEntry({ plan, day, today, onOpen, onFreeze }: {
         <div className="cal-entry-title">{titles[index] || workout.name}</div>
 
         <TagRow tags={tags} rows={2} />
+        {/* The day's activities and placeholders, each ticked on its own. */}
+        {textItemsOf(workout).map(it => (
+          <NoteEntry key={it.key} text={it.text} done={it.isCompleted} minutes={it.minutes} kind={it.type} activity={it.activity}
+            onToggle={onToggleNote ? () => onToggleNote(workout.id, it.part ?? undefined) : undefined} />
+        ))}
 
         <div className="cal-entry-spacer" />
         {video ? (
@@ -305,12 +340,6 @@ function WorkoutEntry({ plan, day, today, onOpen, onFreeze }: {
               {partDone ? <Check size={16} /> : <Play size={16} />}
               {buttonLabel}
             </button>
-            {!done && day.date >= today && (
-              <button type="button" className="cal-freeze" onClick={onFreeze}>
-                <Snowflake size={16} />
-                {t('plans.freeze')}
-              </button>
-            )}
           </div>
         ) : (
           <div className="cal-rest-note">{t('calendar.no_video_matched')}</div>

@@ -9,6 +9,7 @@ import {
   requireProfile, setProfileCookie, setProfileSetting,
 } from '../profiles.js';
 import { copyPlanTo } from '../planCopy.js';
+import { forgetCustomTags } from '../tags.js';
 import {
   backupFolder, backupFolderStats, buildProfileBackup, checkProfileBackup, DEFAULT_KEEP, describeBackup, restoreProfileBackup,
   writeProfileBackup,
@@ -322,8 +323,11 @@ export default async function (fastify: FastifyInstance) {
       db.prepare('DELETE FROM plan_completions WHERE profile_id = ?').run(id);
       db.prepare('DELETE FROM profile_settings WHERE profile_id = ?').run(id);
       db.prepare('DELETE FROM profile_videos WHERE profile_id = ?').run(id);
+      db.prepare('DELETE FROM custom_tags WHERE profile_id = ?').run(id);
+      db.prepare('DELETE FROM custom_activities WHERE profile_id = ?').run(id);
       db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     })();
+    forgetCustomTags();
 
     if (currentProfileId(request) === null) clearProfileCookie(reply);
     return reply.send({ success: true });

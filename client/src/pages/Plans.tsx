@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { profileStore } from '../lib/profileStorage';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { notify } from '../lib/notify';
@@ -8,7 +9,7 @@ import { useIsMobile } from '../lib/useIsMobile';
 import { useMetaLabels } from '../lib/labels';
 import { isTv } from '../lib/tv';
 import { ImportResult, useImportAvailable } from '../lib/externalImport';
-import { BuilderWeek, createWeek, createInitialBuilderWeeks, isWeeklyPattern } from '../lib/builderModel';
+import { BuilderWeek, createWeek, createInitialBuilderWeeks, dayFromItems, dayIsFilled, dayItemsForSave, isWeeklyPattern } from '../lib/builderModel';
 import { useAiAvailable } from '../lib/useAiAvailable';
 import YouTubeImportModal from '../components/YouTubeImportModal';
 import AiPlanModal, { AiPlanResult } from '../components/ai/AiPlanModal';
@@ -16,11 +17,15 @@ import { DEFAULT_PATTERN } from '../components/WorkoutPatternPicker';
 import PlanBuilderScreen from '../components/builder/PlanBuilderScreen';
 import ExportPlanModal from '../components/ExportPlanModal';
 import ImportPlanModal from '../components/ImportPlanModal';
-import FreezePlanModal from '../components/FreezePlanModal';
 import { FreezeReason } from '../lib/freeze';
 import { localDateString, useToday } from '../lib/dates';
 import { confirmDialog } from '../lib/confirm';
-import { ActivePlanCard, EmptySlot, PlanCard, PlanCardData, PlanFolderCard } from '../components/plans/PlanCards';
+import { ActivePlanCard, BreakPlanCard, EmptySlot, PlanCard, PlanCardData, PlanFolderCard } from '../components/plans/PlanCards';
+import PlanSelectionBar, { MoveToCategoryModal } from '../components/plans/PlanSelectionBar';
+import { useSelection } from '../lib/selection';
+import { useDragSelect } from '../lib/dragSelect';
+import { UNDO_MS } from '../lib/bulkActions';
+import { loadCategories } from '../lib/planCategories';
 import QuickPlanPicker from '../components/plans/QuickPlanPicker';
 import StartPlanSheet, { Slot } from '../components/plans/StartPlanSheet';
 import PlanPreviewModal from '../components/plans/PlanPreviewModal';
@@ -30,7 +35,7 @@ import ImportMenu from '../components/plans/ImportMenu';
 import FreePlansLibrary from '../components/plans/FreePlansLibrary';
 import FreePlansStrip from '../components/plans/FreePlansStrip';
 import TakeItEasySheet from '../components/TakeItEasySheet';
-import { endTakeItEasy } from '../lib/takeItEasy';
+import { confirmEndBreak, EasyInfo, endTakeItEasy } from '../lib/takeItEasy';
 import '../styles/plans.css';
 import { Video } from '../types/video';
 
@@ -66,6 +71,8 @@ interface Plan {
   has_external?: boolean;
   /** Times the whole plan has been finished. */
   completion_count?: number;
+  /** The plan's first few video pictures (thumbnail paths), for a collage cover. */
+  preview_thumbs?: string[];
 }
 
 /** A video resolved by `GET /api/plan/:id`. */
@@ -92,7 +99,9 @@ const resolveBackgroundUrl = (backgroundImage?: string | null) => {
 
 // Preset plan categories. Stored as these keys so the label follows the UI
 // language; anything else in `category` is a custom label shown verbatim.
-const PLAN_CATEGORIES = ['reduction', 'strength', 'cardio', 'mobility', 'endurance', 'flexibility'] as const;
+const PLAN_CATEGORIES = [
+  'reduction', 'strength', 'cardio', 'mobility', 'endurance', 'flexibility', 'low-impact', 'stretching', 'kids', 'dance',
+] as const;
 type PlanCategory = typeof PLAN_CATEGORIES[number];
 
 const isPresetCategory = (value: string): boolean =>
@@ -104,7 +113,7 @@ const COLLAPSED_CATEGORIES_KEY = 'plansCollapsedCategories';
 
 function readCollapsedCategories(): Set<string> {
   try {
-    const raw = localStorage.getItem(COLLAPSED_CATEGORIES_KEY);
+    const raw = profileStore.get(COLLAPSED_CATEGORIES_KEY);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -120,7 +129,7 @@ type PlansView = 'list' | 'folders';
 const PLANS_VIEW_KEY = 'plansView';
 function readPlansView(): PlansView {
   try {
-    return localStorage.getItem(PLANS_VIEW_KEY) === 'folders' ? 'folders' : 'list';
+    return profileStore.get(PLANS_VIEW_KEY) === 'folders' ? 'folders' : 'list';
   } catch {
     return 'list';
   }
@@ -132,7 +141,7 @@ type PlansLayout = 'grid' | 'rows';
 const PLANS_LAYOUT_KEY = 'plansLayout';
 function readPlansLayout(): PlansLayout {
   try {
-    return localStorage.getItem(PLANS_LAYOUT_KEY) === 'rows' ? 'rows' : 'grid';
+    return profileStore.get(PLANS_LAYOUT_KEY) === 'rows' ? 'rows' : 'grid';
   } catch {
     return 'grid';
   }
@@ -174,14 +183,14 @@ export default function Plans() {
   const isMobile = useIsMobile();
   const setLayout = (next: PlansLayout) => {
     setLayoutState(next);
-    try { localStorage.setItem(PLANS_LAYOUT_KEY, next); } catch { /* memory only */ }
+    try { profileStore.set(PLANS_LAYOUT_KEY, next); } catch { /* memory only */ }
   };
   const setView = (next: PlansView) => {
     if (next === view) return;
     setViewState(next);
     // A folder picked in one view shouldn't leave the other looking filtered.
     setCategoryFilter(ALL);
-    try { localStorage.setItem(PLANS_VIEW_KEY, next); } catch { /* memory only */ }
+    try { profileStore.set(PLANS_VIEW_KEY, next); } catch { /* memory only */ }
   };
   // Finished workouts per active plan, for the progress bar on its card.
   const [doneByPlan, setDoneByPlan] = useState<Record<string, number>>({});
@@ -247,14 +256,32 @@ export default function Plans() {
   // Today's freeze reason per active plan (planId -> reason), so the card can
   // show Freeze vs. Unfreeze without computing each plan's full schedule.
   const [freezeStatus, setFreezeStatus] = useState<Record<string, FreezeReason>>({});
-  const [freezeModalPlanId, setFreezeModalPlanId] = useState<string | null>(null);
-  // The main plan whose Take it easy sheet is open.
+  // The main plan whose Take it easy sheet is open, and the break running or coming up.
   const [easyPlanId, setEasyPlanId] = useState<string | null>(null);
+  const [easyInfo, setEasyInfo] = useState<EasyInfo | null>(null);
+  // The break's card arrives after the others and goes first; on a phone's
+  // swipe row the browser would keep the main card snapped in view and push
+  // the break off to the left, so the row goes back to its start.
+  const activeGridRef = useRef<HTMLDivElement>(null);
+  const hasBreak = Boolean(easyInfo);
+  useEffect(() => {
+    if (hasBreak) requestAnimationFrame(() => activeGridRef.current?.scrollTo({ left: 0 }));
+  }, [hasBreak]);
+  /** The break's own schedule (its cover, its days), for its card. */
+  const [breakSchedule, setBreakSchedule] = useState<{ planId: string; backgroundImage: string | null; schedule: { isWorkoutDay: boolean; workout?: { isCompleted?: boolean; videos?: { thumbnail?: string | null }[] } | null }[] } | null>(null);
   // Export dialog target: a plan id, '*' for the whole-library backup, or null.
   const [exportTarget, setExportTarget] = useState<string | null>(null);
+  // Picking several plans at once (Select): what's picked, the drag box over
+  // the cards, and the two windows the bar opens.
+  const selection = useSelection();
+  const [pickArea, setPickArea] = useState<HTMLDivElement | null>(null);
+  useDragSelect(pickArea, () => selection.ids, selection.set);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [exportIds, setExportIds] = useState<string[] | null>(null);
   // Distinct from isImportOpen above, which is the YouTube playlist dialog.
   const [isPlanImportOpen, setIsPlanImportOpen] = useState(false);
-  const [freezeSaving, setFreezeSaving] = useState(false);
+  // A plan file picked in the CSV picker, handed to the plan import.
+  const [planImportFile, setPlanImportFile] = useState<File | null>(null);
   const [unfreezingPlanId, setUnfreezingPlanId] = useState<string | null>(null);
 
   const [freePlansOpen, setFreePlansOpen] = useState(false);
@@ -265,11 +292,21 @@ export default function Plans() {
   useEffect(() => {
     const slug = new URLSearchParams(location.search).get('free');
     if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return;
-    setFreePlanSlug(slug);
+    // "all" (Home's "View all") opens the library itself, not one plan.
+    setFreePlanSlug(slug === 'all' ? null : slug);
     setFreePlansOpen(true);
     // Done with it: a reload or Back shouldn't reopen the plan.
     navigate('/plans', { replace: true });
   }, [location.search, navigate]);
+
+  // Home's Plans widget opens a plan here (/plans?open=<id>).
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('open');
+    if (!id) return;
+    navigate('/plans', { replace: true });
+    openPlanDetails(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   const fetchPlans = async () => {
     const res = await fetch('/api/plan');
@@ -283,6 +320,8 @@ export default function Plans() {
       const res = await fetch('/api/schedule');
       if (!res.ok) return;
       const data = await res.json();
+      setEasyInfo(data.takeItEasy ?? null);
+      setBreakSchedule((data.schedules || []).find((entry: { slot: string }) => entry.slot === 'break') ?? null);
       const done: Record<string, number> = {};
       for (const entry of data.schedules || []) {
         done[entry.planId] = (entry.schedule || []).filter(
@@ -337,22 +376,6 @@ export default function Plans() {
     }).catch(() => {});
   };
 
-  const handleFreeze = async (planId: string, reason: FreezeReason, days: number) => {
-    setFreezeSaving(true);
-    try {
-      const res = await fetch('/api/schedule/freeze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, reason, days }),
-      });
-      if (res.ok) {
-        setFreezeModalPlanId(null);
-        fetchFreezeStatus();
-      }
-    } finally {
-      setFreezeSaving(false);
-    }
-  };
 
   // Freezing here can cover several days at once, so undoing it clears the
   // whole run (today onward) rather than leaving the rest of it stranded.
@@ -361,6 +384,7 @@ export default function Plans() {
     try {
       // A Take it easy pause ends for the whole break at once.
       if (freezeStatus[planId] === 'easy') {
+        if (!(await confirmEndBreak(t, easyInfo, plans.find(p => p.id === planId)?.name ?? ''))) return;
         if (await endTakeItEasy()) {
           notify(t('easy.ended', { plan: plans.find(p => p.id === planId)?.name ?? '' }), 'ok');
           fetchFreezeStatus();
@@ -375,7 +399,34 @@ export default function Plans() {
     }
   };
 
+  // Back to the plan (or cancel a break still to come), from the break's line on the card.
+  const endBreak = async (planId: string) => {
+    const running = Boolean(easyInfo && easyInfo.day >= 1);
+    const mainName = plans.find(p => slotOf(p) === 'main')?.name ?? '';
+    if (!(await confirmEndBreak(t, easyInfo, mainName))) return;
+    setUnfreezingPlanId(planId);
+    try {
+      if (await endTakeItEasy()) {
+        notify(running ? t('easy.ended', { plan: mainName }) : t('easy.cancelled'), 'ok');
+        fetchFreezeStatus();
+        fetchProgress();
+      } else {
+        notify(t('easy.err_generic'));
+      }
+    } finally {
+      setUnfreezingPlanId(null);
+    }
+  };
+
   const handleFileUpload = async (selectedFile: File) => {
+    // A plan file (.json, from the app or the website) picked here goes to the
+    // plan import, where it belongs, instead of becoming a broken CSV plan.
+    const head = (await selectedFile.slice(0, 64).text()).trimStart();
+    if (/\.json$/i.test(selectedFile.name) || head.startsWith('{')) {
+      setPlanImportFile(selectedFile);
+      setIsPlanImportOpen(true);
+      return;
+    }
     setStatus(t('plans.uploading_status'));
     const formData = new FormData();
     formData.append('file', selectedFile);
@@ -431,11 +482,22 @@ export default function Plans() {
 
   // Frees a slot without touching the plan itself.
   const handleDeactivate = async (id: string) => {
+    const plan = plans.find(p => p.id === id);
+    // Say what happens before it does: what stays, and that a break ends with the main plan.
+    const endsBreak = Boolean(easyInfo) && plan && slotOf(plan) === 'main';
+    const ok = await confirmDialog({
+      title: t('plans.deactivate_title', { name: plan?.name ?? '' }),
+      message: t('plans.deactivate_confirm') + (endsBreak ? ` ${t('plans.deactivate_ends_break')}` : ''),
+      confirmLabel: t('plans.deactivate'),
+      danger: true,
+    });
+    if (!ok) return;
     const res = await fetch(`/api/plan/deactivate/${id}`, { method: 'POST' });
     const data = await res.json();
     if (data.success) {
       setStatus(t('plans.deactivated_status'));
       fetchPlans();
+      fetchFreezeStatus();
     } else {
       setStatus(t('plans.failed_activate'));
     }
@@ -472,11 +534,96 @@ export default function Plans() {
     });
     const data = await res.json();
     if (data.success) {
-      setStatus(t('plans.deleted_status'));
       fetchPlans();
+      offerUndoDelete(data.undo, 1);
     } else {
       setStatus(t('plans.failed_delete'));
     }
+  };
+
+  /** "Deleted" with Undo for a few seconds: the plans come back exactly as they were. */
+  const offerUndoDelete = (token: string | null | undefined, count: number) => {
+    notify(t('plans.bulk_deleted', { count }), 'ok', {
+      duration: UNDO_MS,
+      action: token ? {
+        label: t('library.undo'),
+        run: () => {
+          fetch('/api/plan/undo-delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+            .then(r => { if (!r.ok) throw new Error('undo'); fetchPlans(); notify(t('plans.bulk_restored', { count }), 'ok'); })
+            .catch(() => notify(t('plans.undo_too_late')));
+        },
+      } : undefined,
+    });
+  };
+
+  // --- Picked plans: move, duplicate, export, delete ---------------------------
+  const picked = () => plans.filter(p => selection.ids.has(p.id));
+
+  const moveSelected = async (category: string | null) => {
+    setMoveOpen(false);
+    const ids = picked().map(p => p.id);
+    const res = await fetch('/api/plan/bulk-category', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, category }) });
+    if (!res.ok) { notify(t('settings.failed_save')); return; }
+    const { before } = await res.json();
+    selection.exit();
+    fetchPlans();
+    void loadCategories(true);
+    notify(t('plans.bulk_moved', { count: ids.length, name: category ? categoryLabel(category) : t('plans.category_none') }), 'ok', {
+      duration: UNDO_MS,
+      action: {
+        label: t('library.undo'),
+        run: () => {
+          fetch('/api/plan/bulk-category', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plans: before }) })
+            .then(r => { if (!r.ok) throw new Error('undo'); fetchPlans(); void loadCategories(true); })
+            .catch(() => notify(t('settings.failed_save')));
+        },
+      },
+    });
+  };
+
+  const duplicateSelected = async () => {
+    const chosen = picked();
+    const made: string[] = [];
+    for (const plan of chosen) {
+      const res = await fetch(`/api/plan/${plan.id}/duplicate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: t('plans.copy_of', { name: plan.name }) }),
+      }).catch(() => null);
+      const data = res && res.ok ? await res.json() : null;
+      if (data?.planId) made.push(data.planId);
+    }
+    selection.exit();
+    fetchPlans();
+    if (made.length === 0) { notify(t('plans.failed_duplicate')); return; }
+    notify(t('plans.bulk_duplicated', { count: made.length }), 'ok', {
+      duration: UNDO_MS,
+      action: {
+        label: t('library.undo'),
+        run: () => {
+          fetch('/api/plan/bulk-delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: made }) })
+            .then(() => fetchPlans()).catch(() => notify(t('settings.failed_save')));
+        },
+      },
+    });
+  };
+
+  const deleteSelected = async () => {
+    const chosen = picked();
+    if (chosen.length === 0) return;
+    const running = chosen.filter(p => p.is_active === 1 || p.is_active === 2).length;
+    const ok = await confirmDialog({
+      title: t('plans.bulk_delete_title', { count: chosen.length }),
+      message: [t('plans.bulk_delete_msg', { count: chosen.length }), running ? t('plans.bulk_delete_running', { count: running }) : ''].filter(Boolean).join('\n\n'),
+      confirmLabel: t('plans.delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await fetch('/api/plan/bulk-delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: chosen.map(p => p.id) }) });
+    if (!res.ok) { notify(t('plans.failed_delete')); return; }
+    const data = await res.json();
+    selection.exit();
+    fetchPlans();
+    offerUndoDelete(data.undo, data.deleted);
   };
 
   const handleEditPlan = async (planId: string) => {
@@ -513,10 +660,12 @@ export default function Plans() {
         // saving updates it in place and its progress survives the edit.
         weeks[weekIndex].days[dayIndex].videoIds = videoIds;
         weeks[weekIndex].days[dayIndex].workoutId = workout.id;
-        if (workout.placeholder) {
-          weeks[weekIndex].days[dayIndex].placeholder = workout.name;
-          if (workout.placeholder_minutes) weeks[weekIndex].days[dayIndex].placeholderMinutes = workout.placeholder_minutes;
-          if (workout.placeholder_kind === 'activity') weeks[weekIndex].days[dayIndex].placeholderKind = 'activity';
+        // The day in order: its videos and its activities and placeholders.
+        const saved = (planData.days || []).find((d: any) => d.id === workout.id);
+        if (saved && Array.isArray(saved.items)) {
+          const fromItems = dayFromItems(saved.items);
+          weeks[weekIndex].days[dayIndex].videoIds = fromItems.videoIds;
+          weeks[weekIndex].days[dayIndex].notes = fromItems.notes;
         }
       });
 
@@ -567,7 +716,8 @@ export default function Plans() {
     setBuilderPatternByWeek(result.workoutPattern !== null && isWeeklyPattern(result.workoutPattern));
     setBuilderPattern(result.workoutPattern || globalPattern);
     setBuilderStartDate(localDateString());
-    setBuilderCategory('');
+    // The category its styles point to (Cardio for runs…), editable like the rest.
+    setBuilderCategory(result.category || '');
     setBuilderCustomCategory('');
     setBuilderWeeks(result.weeks);
     setBuilderCurrentWeek(0);
@@ -654,20 +804,11 @@ export default function Plans() {
           ? videoTitles.join('\n')
           : '';
 
-        // No videos but a note: a placeholder day, its note as its name.
-        const note = day.placeholder?.trim() || '';
-        if (day.videoIds.length === 0 && note) {
-          return { ...day, name: note, videoTitles: [], placeholder: true, minutes: day.placeholderMinutes ?? null, kind: day.placeholderKind ?? null };
-        }
-
-        return {
-          ...day,
-          name: dayName,
-          videoTitles,
-          placeholder: false,
-        };
+        // The day in order (videos, activities, placeholders): the server keeps
+        // the older fields in step for anything that reads them.
+        return { ...day, name: dayName, videoTitles, items: dayItemsForSave(day) };
       })
-    ).filter(day => day.videoIds.length > 0 || day.placeholder);
+    ).filter(day => dayIsFilled(day));
 
     if (!selectedDays.length) {
       setBuilderStatus(t('plans.builder_need_videos'));
@@ -898,7 +1039,7 @@ export default function Plans() {
       if (next.has(storageKey)) next.delete(storageKey);
       else next.add(storageKey);
       try {
-        localStorage.setItem(COLLAPSED_CATEGORIES_KEY, JSON.stringify([...next]));
+        profileStore.set(COLLAPSED_CATEGORIES_KEY, JSON.stringify([...next]));
       } catch {
         /* localStorage unavailable — keep the choice in memory only */
       }
@@ -932,6 +1073,33 @@ export default function Plans() {
   const formatShort = (date: string) =>
     new Date(`${date}T12:00`).toLocaleDateString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' });
 
+  const breakCard = () => {
+    if (!easyInfo) return null;
+          const mainPlan = activePlans.find(p => slotOf(p) === 'main');
+          const days = (breakSchedule?.schedule || []).filter(d => d.isWorkoutDay && d.workout);
+          return (
+            <BreakPlanCard
+              key="break"
+              name={easyInfo.planName}
+              reason={easyInfo.reason}
+              cover={breakSchedule?.backgroundImage
+                ?? (() => { const th = days.flatMap(d => d.workout?.videos || []).find(v => v.thumbnail)?.thumbnail; return th ? `/thumbnails/${th}` : null; })()}
+              day={easyInfo.day}
+              days={easyInfo.days}
+              start={easyInfo.start}
+              until={easyInfo.until}
+              resumes={easyInfo.resumes}
+              mainName={mainPlan?.name ?? ''}
+              done={days.filter(d => d.workout?.isCompleted).length}
+              total={days.length}
+              busy={unfreezingPlanId === 'break'}
+              formatDate={formatShort}
+              onOpen={easyInfo.planId ? () => openPlanDetails(easyInfo.planId!) : undefined}
+              onEnd={() => endBreak('break')}
+            />
+          );
+  };
+
   const cardData = (plan: Plan): PlanCardData => ({
     id: plan.id,
     name: plan.name,
@@ -942,6 +1110,7 @@ export default function Plans() {
     hasExternal: Boolean(plan.has_external),
     favorite: plan.is_favorite === 1,
     completions: plan.completion_count ?? 0,
+    thumbs: (plan.preview_thumbs || []).map(p => `/thumbnails/${p}`),
   });
 
   const startPlan = plans.find(p => p.id === startPlanId) || null;
@@ -1054,7 +1223,7 @@ export default function Plans() {
       )}
 
       <h2 className="pl-section-label">{t('plans.active_caps')}</h2>
-      <div className={`pl-active-grid${!isTv && activeSlots.length === 1 ? ' pl-active-grid--single' : ''}`}>
+      <div ref={activeGridRef} className={`pl-active-grid${!isTv && activeSlots.length + (easyInfo ? 1 : 0) === 1 ? ' pl-active-grid--single' : ''}`}>
         {activeSlots.map(slot => {
           const plan = activePlans.find(p => slotOf(p) === slot);
           if (!plan) {
@@ -1063,22 +1232,28 @@ export default function Plans() {
                 key={slot}
                 slot={slot}
                 onDismiss={slot === 'extra' ? () => saveExtraSlotHidden(true) : undefined}
-                onAdd={!isTv && otherPlans.length > 0 ? () => setQuickPickOpen(true) : undefined}
+                // Free plans are on offer too, so there's always something to pick.
+                onAdd={!isTv ? () => setQuickPickOpen(true) : undefined}
               />
             );
           }
           const frozen = Boolean(freezeStatus[plan.id]);
-          return (
+          // A Take it easy break comes first: it's what you're doing now, in
+          // place of the main plan, which follows it, paused.
+          return [
+            slot === 'main' ? breakCard() : null,
             <ActivePlanCard
               key={plan.id}
               plan={cardData(plan)}
               slot={slot}
               category={plan.category ? categoryLabel(plan.category) : null}
               frozen={frozen}
-              easy={freezeStatus[plan.id] === 'easy'}
-              onTakeItEasy={slot === 'main' && !frozen && !isTv && (doneByPlan[plan.id] || 0) < cardData(plan).workoutCount ? () => setEasyPlanId(plan.id) : undefined}
+              easy={frozen && Boolean(easyInfo && easyInfo.day >= 1)}
+              onTakeItEasy={slot === 'main' && !frozen && !easyInfo && !isTv ? () => setEasyPlanId(plan.id) : undefined}
               status={
-                frozen
+                frozen && easyInfo && easyInfo.day >= 1
+                  ? t('easy.card_status', { date: formatShort(easyInfo.resumes) })
+                  : frozen
                   ? t('plans.status_paused')
                   : t(plan.start_date > today ? 'plans.status_starts' : 'plans.status_started', { date: formatShort(plan.start_date) })
               }
@@ -1086,13 +1261,13 @@ export default function Plans() {
               freezeBusy={unfreezingPlanId === plan.id}
               onOpen={() => openPlanDetails(plan.id)}
               onEdit={() => handleEditPlan(plan.id)}
-              onFreeze={() => (frozen ? handleUnfreeze(plan.id) : setFreezeModalPlanId(plan.id))}
+              onFreeze={() => handleUnfreeze(plan.id)}
               onDeactivate={() => handleDeactivate(plan.id)}
               onChangeCover={() => openBackgroundPicker(plan.id)}
               onBackup={() => setExportTarget(plan.id)}
               onFavorite={() => handleToggleFavorite(plan)}
-            />
-          );
+            />,
+          ];
         })}
       </div>
       {showAddExtra && (
@@ -1131,6 +1306,9 @@ export default function Plans() {
                 aria-label={t('plans.search_placeholder')}
               />
             </label>
+            {!selection.selecting && (
+              <button type="button" className="sel-start pl-select-btn" onClick={selection.start}>{t('library.select')}</button>
+            )}
             {showViewSwitch && (
             <div className="rx-seg pl-view" role="group" aria-label={t('plans.view_label')}>
               {/* A phone always shows rows, so there it's just List or Folders. */}
@@ -1182,6 +1360,7 @@ export default function Plans() {
         </div>
       )}
 
+      <div ref={setPickArea} className={selection.selecting ? 'pl-picking' : undefined}>
       {!showFolderGrid && visibleGroups.map(group => {
         const storageKey = categoryStorageKey(group.key);
         // Folders don't fold: an open folder is already just that category.
@@ -1225,6 +1404,9 @@ export default function Plans() {
                     onBackup={() => setExportTarget(plan.id)}
                     onFavorite={() => handleToggleFavorite(plan)}
                     onDelete={() => handleDelete(plan.id)}
+                    selecting={selection.selecting}
+                    selected={selection.has(plan.id)}
+                    onSelect={() => selection.toggle(plan.id)}
                   />
                 ))}
               </div>
@@ -1232,6 +1414,8 @@ export default function Plans() {
           </section>
         );
       })}
+
+      </div>
 
       {otherPlans.length > 0 && visibleGroups.length === 0 && (
         <div className="pl-none">{t('plans.no_match')}</div>
@@ -1274,6 +1458,8 @@ export default function Plans() {
           }))}
           onPick={id => { setQuickPickOpen(false); setStartPlanId(id); }}
           onClose={() => setQuickPickOpen(false)}
+          onOpenFree={slug => { setQuickPickOpen(false); setFreePlanSlug(slug); setFreePlansOpen(true); }}
+          onAddFree={async planId => { setQuickPickOpen(false); await fetchPlans(); setStartPlanId(planId); }}
         />
       )}
 
@@ -1317,6 +1503,7 @@ export default function Plans() {
           onDelete={async () => { await handleDelete(detailsPlan.id); closePlanDetails(); }}
           onDeactivate={() => { handleDeactivate(detailsPlan.id); closePlanDetails(); }}
           onStart={(slot, date) => { handleActivate(detailsPlan.id, slot, date); closePlanDetails(); }}
+          onChangeCover={() => openBackgroundPicker(detailsPlan.id)}
         />
       )}
 
@@ -1338,6 +1525,39 @@ export default function Plans() {
 
       {isImportOpen && (
         <YouTubeImportModal onClose={() => setIsImportOpen(false)} onImported={handleImported} />
+      )}
+
+      {selection.selecting && (() => {
+        const visibleIds = [...new Set(showFolderGrid ? [] : visibleGroups.flatMap(g => g.plans.map(p => p.id)))];
+        return (
+          <PlanSelectionBar
+            count={selection.ids.size}
+            total={visibleIds.length}
+            onSelectAll={() => selection.selectAll(visibleIds)}
+            onClear={selection.clear}
+            onExit={selection.exit}
+            onMove={() => setMoveOpen(true)}
+            onDuplicate={() => void duplicateSelected()}
+            onExport={() => setExportIds([...selection.ids])}
+            onDelete={() => void deleteSelected()}
+          />
+        );
+      })()}
+      {moveOpen && (
+        <MoveToCategoryModal
+          count={selection.ids.size}
+          presets={PLAN_CATEGORIES.map(value => ({ value, label: categoryLabel(value) }))}
+          onPick={category => void moveSelected(category)}
+          onClose={() => setMoveOpen(false)}
+        />
+      )}
+      {exportIds && (
+        <ExportPlanModal
+          planId={null}
+          planIds={exportIds}
+          planName={exportIds.length === 1 ? plans.find(p => p.id === exportIds[0])?.name : undefined}
+          onClose={() => setExportIds(null)}
+        />
       )}
 
       {exportTarget && (
@@ -1362,9 +1582,11 @@ export default function Plans() {
 
       {isPlanImportOpen && (
         <ImportPlanModal
-          onClose={() => setIsPlanImportOpen(false)}
+          initialFile={planImportFile}
+          onClose={() => { setIsPlanImportOpen(false); setPlanImportFile(null); }}
           onImported={names => {
             setIsPlanImportOpen(false);
+            setPlanImportFile(null);
             setStatus(t('transfer.imported', { names: names.join(', ') }));
             fetchPlans();
           }}
@@ -1381,14 +1603,6 @@ export default function Plans() {
         />
       )}
 
-      {freezeModalPlanId && (
-        <FreezePlanModal
-          planName={plans.find(p => p.id === freezeModalPlanId)?.name ?? ''}
-          saving={freezeSaving}
-          onConfirm={(reason, days) => handleFreeze(freezeModalPlanId, reason, days)}
-          onClose={() => setFreezeModalPlanId(null)}
-        />
-      )}
 
       {isBuilderOpen && (
         <PlanBuilderScreen
@@ -1400,7 +1614,6 @@ export default function Plans() {
           onDescription={setPlanDescription}
           categories={[
             ...PLAN_CATEGORIES.map(value => ({ value, label: categoryLabel(value) })),
-            { value: 'custom', label: t('plans.category_custom') },
           ]}
           category={builderCategory}
           onCategory={setBuilderCategory}

@@ -8,7 +8,8 @@
  * ticking it off never touches the original plan's progress and it never shows
  * up in your list of plans. Or nothing: "just rest" is the freeze alone.
  *
- * The break copy is a plan row with is_active = 3 and is_break = 1. It leaves
+ * Its paused days are plan_freezes rows with is_break = 1, the reason being why
+ * (easy, unwell, period). The break copy is a plan row with is_active = 3 and is_break = 1. It leaves
  * the schedule by itself the day after break_until; its rows stay so the log
  * and the calendar's past days keep their names.
  */
@@ -18,6 +19,10 @@ import db from './db.js';
 export const ACTIVE_BREAK = 3;
 export const MAX_EASY_DAYS = 14;
 export const EASY_REASON = 'easy';
+/** Why the days are paused: just a break, or feeling unwell, or a period. Shown on the calendar. */
+export const BREAK_REASONS = ['easy', 'unwell', 'period'] as const;
+export type BreakReason = typeof BREAK_REASONS[number];
+export const isBreakReason = (v: unknown): v is BreakReason => typeof v === 'string' && (BREAK_REASONS as readonly string[]).includes(v);
 
 /** YYYY-MM-DD, `n` days after `date`, in calendar days (no timezone involved). */
 export function addDays(date: string, n: number): string {
@@ -66,6 +71,8 @@ export interface StartEasy {
   /** The lighter plan to take days from; null to just rest. */
   planId: string | null;
   pauseExtra: boolean;
+  /** Why: shown on the paused days. Defaults to just taking it easy. */
+  reason?: BreakReason;
   /** The profile's own rhythm, for plans that don't have one. */
   profileRhythm: number[];
 }
@@ -103,10 +110,11 @@ export function startTakeItEasy(input: StartEasy): { dates: string[]; breakPlanI
   let breakPlanId: string | null = null;
   db.transaction(() => {
     const freeze = db.prepare(`
-      INSERT INTO plan_freezes (id, plan_id, date, reason) VALUES (?, ?, ?, ?)
-      ON CONFLICT(plan_id, date) DO UPDATE SET reason = excluded.reason
+      INSERT INTO plan_freezes (id, plan_id, date, reason, is_break) VALUES (?, ?, ?, ?, 1)
+      ON CONFLICT(plan_id, date) DO UPDATE SET reason = excluded.reason, is_break = 1
     `);
-    for (const planId of paused) for (const date of dates) freeze.run(nanoid(), planId, date, EASY_REASON);
+    const reason = isBreakReason(input.reason) ? input.reason : EASY_REASON;
+    for (const planId of paused) for (const date of dates) freeze.run(nanoid(), planId, date, reason);
 
     if (!source) return;
     // Only the part of the lighter plan that fits: its workout days within the
@@ -115,7 +123,7 @@ export function startTakeItEasy(input: StartEasy): { dates: string[]; breakPlanI
     const rhythm = rhythmOf(source.workout_pattern, input.profileRhythm);
     const wanted = workoutDaysIn(days, rhythm);
     const workouts = db.prepare(
-      'SELECT name, video_ids, placeholder, placeholder_minutes, placeholder_kind FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC LIMIT ?'
+      'SELECT name, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC LIMIT ?'
     ).all(source.id, wanted) as any[];
 
     breakPlanId = nanoid();
@@ -129,9 +137,9 @@ export function startTakeItEasy(input: StartEasy): { dates: string[]; breakPlanI
       source.background_image ?? null, source.background_blur ?? 0, JSON.stringify(rhythm), until, source.id
     );
     const insert = db.prepare(
-      'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
-    workouts.forEach((w, i) => insert.run(nanoid(), breakPlanId, w.name, i, w.video_ids, w.placeholder ? 1 : 0, w.placeholder_minutes ?? null, w.placeholder_kind ?? null));
+    workouts.forEach((w, i) => insert.run(nanoid(), breakPlanId, w.name, i, w.video_ids, w.placeholder ? 1 : 0, w.placeholder_minutes ?? null, w.placeholder_kind ?? null, w.activity ?? null, w.activity_name ?? null, w.items ?? null));
   })();
 
   return { dates, breakPlanId, resumes: addDays(until, 1) };
@@ -147,8 +155,8 @@ export function endTakeItEasy(profileId: string, today: string): { ended: boolea
   db.transaction(() => {
     const removed = db.prepare(`
       DELETE FROM plan_freezes
-      WHERE reason = ? AND date >= ? AND plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?)
-    `).run(EASY_REASON, today, profileId).changes;
+      WHERE is_break = 1 AND date >= ? AND plan_id IN (SELECT id FROM workout_plans WHERE profile_id = ?)
+    `).run(today, profileId).changes;
     const stopped = db.prepare(
       'UPDATE workout_plans SET is_active = 0, break_until = ? WHERE profile_id = ? AND is_active = ?'
     ).run(addDays(today, -1), profileId, ACTIVE_BREAK).changes;
@@ -162,12 +170,12 @@ export function endTakeItEasy(profileId: string, today: string): { ended: boolea
  * that's running or coming up, and the plan filling it. Null when there's none.
  */
 export function easyInfo(profileId: string, today: string): null | {
-  start: string; until: string; days: number; day: number; resumes: string; planId: string | null; planName: string | null;
+  start: string; until: string; days: number; day: number; resumes: string; planId: string | null; planName: string | null; reason: string;
 } {
   const main = db.prepare('SELECT id FROM workout_plans WHERE profile_id = ? AND is_active = 1').get(profileId) as { id: string } | undefined;
   if (!main) return null;
-  const dates = (db.prepare('SELECT date FROM plan_freezes WHERE plan_id = ? AND reason = ? ORDER BY date ASC').all(main.id, EASY_REASON) as { date: string }[])
-    .map(r => r.date);
+  const rows = db.prepare('SELECT date, reason FROM plan_freezes WHERE plan_id = ? AND is_break = 1 ORDER BY date ASC').all(main.id) as { date: string; reason: string }[];
+  const dates = rows.map(r => r.date);
   // Split into runs of consecutive days; the first that hasn't ended yet is the one.
   const runs: string[][] = [];
   for (const date of dates) {
@@ -181,5 +189,6 @@ export function easyInfo(profileId: string, today: string): null | {
   const until = run[run.length - 1];
   const brk = activeBreak(profileId);
   const day = today < start ? 0 : Math.round((Date.parse(today) - Date.parse(start)) / 86400000) + 1;
-  return { start, until, days: run.length, day, resumes: addDays(until, 1), planId: brk?.id ?? null, planName: brk?.name ?? null };
+  const reason = rows.find(r => r.date === start)?.reason ?? EASY_REASON;
+  return { start, until, days: run.length, day, resumes: addDays(until, 1), planId: brk?.id ?? null, planName: brk?.name ?? null, reason };
 }

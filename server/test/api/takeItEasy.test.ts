@@ -117,6 +117,45 @@ describe('take it easy', () => {
     expect((await api.post('/api/schedule/take-it-easy', { days: 2, planId: 'nope' })).statusCode).toBe(404);
   });
 
+  it('ends with the main plan, so nothing is left running on its own', async () => {
+    await api.post('/api/schedule/take-it-easy', { days: 3, planId: lightId });
+    await api.post(`/api/plan/deactivate/${mainId}`, {});
+    const s = await schedule();
+    expect(slot(s, 'break')).toBeUndefined();
+    expect(s.takeItEasy).toBeNull();
+    expect((db.prepare("SELECT COUNT(*) AS n FROM plan_freezes WHERE reason = 'easy' AND date >= ?").get(today) as any).n).toBe(0);
+  });
+
+  it('can say why: unwell or period, shown on the paused days, and still ends as one break', async () => {
+    await api.post('/api/schedule/take-it-easy', { days: 2, planId: null, reason: 'unwell' });
+    let s = await schedule();
+    expect(slot(s, 'main').schedule[0]).toMatchObject({ frozen: 'unwell', breakDay: true });
+    expect(s.takeItEasy).toMatchObject({ reason: 'unwell', days: 2 });
+    await api.post('/api/schedule/take-it-easy/end', {});
+    s = await schedule();
+    expect(slot(s, 'main').schedule[0].frozen).toBeNull();
+    // Anything else is just a break.
+    await api.post('/api/schedule/take-it-easy', { days: 1, planId: null, reason: 'nonsense' });
+    expect((await schedule()).takeItEasy.reason).toBe('easy');
+  });
+
+  it("leaves days frozen by hand alone: they're not part of a break", async () => {
+    await api.post('/api/schedule/freeze', { planId: mainId, reason: 'period', days: 1, startDate: addDays(today, 3) });
+    await api.post('/api/schedule/take-it-easy', { days: 2, planId: null });
+    await api.post('/api/schedule/take-it-easy/end', {});
+    const day = slot(await schedule(), 'main').schedule.find((d: any) => d.frozen);
+    expect(day).toMatchObject({ frozen: 'period', breakDay: false });
+  });
+
+  it('ends when another plan becomes the main one', async () => {
+    await api.post('/api/schedule/take-it-easy', { days: 3, planId: lightId });
+    await api.post(`/api/plan/activate/${lightId}`, { startDate: today, slot: 'main' });
+    const s = await schedule();
+    expect(slot(s, 'break')).toBeUndefined();
+    expect(s.takeItEasy).toBeNull();
+    await api.post(`/api/plan/activate/${mainId}`, { startDate: today, slot: 'main' });
+  });
+
   it('leaves the schedule by itself once its last day has passed', async () => {
     await api.post('/api/schedule/take-it-easy', { days: 2, planId: lightId });
     db.prepare('UPDATE workout_plans SET break_until = ? WHERE is_active = 3').run(addDays(today, -1));

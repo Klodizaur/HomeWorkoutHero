@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import db from '../../src/db.js';
-import { as, buildTestApp, seedVideo } from '../helpers.js';
+import { as, buildTestApp, profileTags, seedVideo } from '../helpers.js';
 import { clearFreePlanCache } from '../../src/routes/freePlans.js';
 
 /**
@@ -33,7 +33,7 @@ const fileWith = (videos: Record<string, unknown>[], name = 'Tagged plan') => ({
 });
 const customTags = async () => (await api.get('/api/library/tags')).json().custom;
 const videoRow = (externalId: string) =>
-  db.prepare('SELECT equipment, training_type, body_parts, intensity, level FROM videos WHERE external_id = ?').get(externalId) as any;
+  (({ id: _id, description: _d, ...tags }) => tags)(profileTags('v.external_id = ?', [externalId])! as any) as any;
 const shown = async (externalId: string) =>
   ((await api.get('/api/library/videos')).json() as any[]).find(v => v.external_id === externalId);
 

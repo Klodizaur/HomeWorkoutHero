@@ -19,6 +19,7 @@ export default function CustomTagsSection() {
   const kinds: { kind: TagKind; label: string; category: string }[] = [
     { kind: 'training_type', label: labels.sections.trainingType, category: 'type' },
     { kind: 'body_part', label: labels.sections.bodyParts, category: 'body' },
+    { kind: 'theme', label: labels.sections.themes, category: 'theme' },
     { kind: 'equipment', label: labels.sections.equipment, category: 'gear' },
   ];
 

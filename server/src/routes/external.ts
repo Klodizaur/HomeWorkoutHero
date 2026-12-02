@@ -6,8 +6,63 @@ import db, { DATA_DIR } from '../db.js';
 import { FastifyBaseLogger } from 'fastify';
 import { importAvailable, PlaylistResolveError, PlaylistResolver, resolverFor } from '../external/index.js';
 import { formatVideoRow, VIDEO_COLUMNS } from './library.js';
-import { autoTagFromTitle } from '../autoTag.js';
+import { autoTagFromTitle, themesFromChannel, themesFromTitle } from '../autoTag.js';
+import { listCustomTags } from '../tags.js';
 import { PROFILE_VIDEOS, requireProfile } from '../profiles.js';
+
+type TitleMode = { titles: 'original' | 'translated'; lang?: string };
+const TITLE_MODE_KEY = (playlistId: string) => `youtube_titles:${playlistId}`;
+/** How this profile had an album's videos named when it imported it, if it's been imported since this was remembered. */
+function titleModeFor(profileId: string, playlistId: string): TitleMode | null {
+  const row = db.prepare('SELECT value FROM profile_settings WHERE profile_id = ? AND key = ?').get(profileId, TITLE_MODE_KEY(playlistId)) as { value: string } | undefined;
+  try {
+    const mode = row ? JSON.parse(row.value) : null;
+    return mode?.titles === 'translated' ? { titles: 'translated', lang: typeof mode.lang === 'string' ? mode.lang : undefined } : mode ? { titles: 'original' } : null;
+  } catch { return null; }
+}
+function saveTitleMode(profileId: string, playlistId: string, mode: TitleMode): void {
+  db.prepare('INSERT OR REPLACE INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?)').run(profileId, TITLE_MODE_KEY(playlistId), JSON.stringify(mode));
+}
+
+/**
+ * Take videos out of a profile's YouTube album: an album deleted, or videos
+ * gone from the playlist on YouTube. A video one of this profile's plans uses
+ * stays, out of the Library but playable in the plan (like any plan video that
+ * isn't in an album). The shared row goes only when no one has it and no
+ * plan uses it, with the thumbnail this app downloaded for it.
+ */
+function leaveAlbum(profileId: string, ids: string[]): void {
+  const thumbnails: string[] = [];
+  db.transaction(() => {
+    const leave = db.prepare('DELETE FROM profile_videos WHERE profile_id = ? AND video_id = ?');
+    const inMyPlan = db.prepare(`
+      SELECT 1 FROM workouts w JOIN workout_plans p ON p.id = w.plan_id
+      WHERE p.profile_id = ? AND (w.video_ids LIKE ? OR w.items LIKE ?) LIMIT 1
+    `);
+    const keepForPlan = db.prepare('UPDATE profile_videos SET in_library = 0 WHERE profile_id = ? AND video_id = ?');
+    const stillWanted = db.prepare('SELECT 1 FROM profile_videos WHERE video_id = ? LIMIT 1');
+    // Anyone's plan, for the shared row: deleting it would leave a hole in their plan.
+    const inAnyPlan = db.prepare('SELECT 1 FROM workouts WHERE video_ids LIKE ? OR items LIKE ? LIMIT 1');
+    const row = db.prepare('SELECT thumbnail_path FROM videos WHERE id = ?');
+    const drop = db.prepare('DELETE FROM videos WHERE id = ?');
+    for (const id of ids) {
+      const quoted = `%"${id}"%`;
+      if (inMyPlan.get(profileId, quoted, quoted)) {
+        keepForPlan.run(profileId, id);
+        continue;
+      }
+      leave.run(profileId, id);
+      if (stillWanted.get(id) || inAnyPlan.get(quoted, quoted)) continue;
+      const thumb = (row.get(id) as { thumbnail_path: string | null } | undefined)?.thumbnail_path;
+      if (thumb) thumbnails.push(thumb);
+      drop.run(id);
+    }
+  })();
+  // Thumbnails were downloaded by this app and belong to nothing else.
+  for (const thumb of thumbnails) {
+    try { fs.unlinkSync(path.join(THUMB_DIR, thumb)); } catch { /* already gone */ }
+  }
+}
 
 const THUMB_DIR = path.join(DATA_DIR, 'thumbnails');
 
@@ -69,7 +124,10 @@ export function backfillYoutubeThumbnails(waitMs = 6000): Promise<void> {
       const update = db.prepare('UPDATE videos SET thumbnail_path = ? WHERE id = ?');
       const worker = async () => {
         for (let row = queue.shift(); row; row = queue.shift()) {
-          const file = await downloadThumbnail(`https://i.ytimg.com/vi/${row.external_id}/hqdefault.jpg`, row.id);
+          // Widescreen pictures: hqdefault is 4:3 with black bars baked in. hq720 is
+          // there for nearly every video; mqdefault (smaller) for the rest.
+          const file = await downloadThumbnail(`https://i.ytimg.com/vi/${row.external_id}/hq720.jpg`, row.id)
+            || await downloadThumbnail(`https://i.ytimg.com/vi/${row.external_id}/mqdefault.jpg`, row.id);
           if (file) update.run(file, row.id);
         }
       };
@@ -202,6 +260,20 @@ function backfillAutoTags(log: FastifyBaseLogger): void {
   if (tagged > 0) log.info(`[external] auto-tagged ${tagged} previously imported video(s)`);
 }
 
+/** Name an imported album for one profile: its videos in that playlist carry the name. Returns how many. */
+function renameAlbumFor(profileId: string, playlistId: string, title: string): number {
+  return db.prepare(`
+    UPDATE profile_videos SET external_playlist_title = ?
+    WHERE profile_id = ? AND video_id IN (
+      SELECT pv.video_id FROM profile_videos pv JOIN videos v ON v.id = pv.video_id
+      WHERE pv.profile_id = ? AND COALESCE(pv.external_playlist_id, v.external_playlist_id) = ?
+    )
+  `).run(title, profileId, profileId, playlistId).changes;
+}
+
+/** Playlist imports under way, by profile: what stage, and how far. */
+const importProgress = new Map<string, { stage: 'reading' | 'pictures' | 'saving'; done: number; total: number; title: string | null }>();
+
 export default async function (fastify: FastifyInstance) {
   /**
    * Whether importing is possible at all. The client hides its import entry
@@ -247,10 +319,27 @@ export default async function (fastify: FastifyInstance) {
     return reply.send({ success: true, pending });
   });
 
+  /** How this profile's playlist import is getting on, for the import window to show (null when none is running). */
+  fastify.get('/import/progress', async (request, reply) => {
+    const profileId = requireProfile(request, reply);
+    if (!profileId) return;
+    return reply.send({ progress: importProgress.get(profileId) ?? null });
+  });
+
   fastify.post('/import', async (request, reply) => {
     const profileId = requireProfile(request, reply);
     if (!profileId) return;
-    const { url } = request.body as { url?: string };
+    importProgress.set(profileId, { stage: 'reading', done: 0, total: 0, title: null });
+    try {
+      return await importPlaylist(request, reply, profileId);
+    } finally {
+      importProgress.delete(profileId);
+    }
+  });
+
+  async function importPlaylist(request: any, reply: any, profileId: string) {
+    const progress = importProgress.get(profileId)!;
+    const { url, titles, lang, refresh } = request.body as { url?: string; titles?: string; lang?: string; refresh?: boolean };
     const trimmed = typeof url === 'string' ? url.trim() : '';
     if (!trimmed) {
       return reply.code(400).send({ error: 'A playlist link is required', code: 'unsupported_url' });
@@ -261,9 +350,19 @@ export default async function (fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'That link is not supported', code: 'unsupported_url' });
     }
 
+    // How the videos are named: as their creators did, or YouTube's translation
+    // into the app's language. Each album remembers the choice it was imported
+    // with, so checking it for new videos names them the same way.
+    const listId = /[?&]list=([\w-]+)/.exec(trimmed)?.[1] ?? null;
+    const remembered = listId ? titleModeFor(profileId, listId) : null;
+    const mode: TitleMode = refresh && remembered
+      ? remembered
+      : { titles: titles === 'translated' ? 'translated' : 'original', lang: typeof lang === 'string' && /^[a-z]{2}$/.test(lang) ? lang : undefined };
+    const known = db.prepare('SELECT 1 FROM videos WHERE source = ? AND external_id = ?');
+
     let playlist;
     try {
-      playlist = await resolver.resolve(trimmed);
+      playlist = await resolver.resolve(trimmed, { ...mode, known: id => Boolean(known.get(resolver.source, id)) });
     } catch (err) {
       if (err instanceof PlaylistResolveError) {
         const status = err.code === 'unavailable' ? 503 : err.code === 'not_found' ? 404 : 400;
@@ -276,6 +375,7 @@ export default async function (fastify: FastifyInstance) {
     const selectExisting = db.prepare(
       'SELECT id, thumbnail_path FROM videos WHERE source = ? AND external_id = ?'
     );
+    Object.assign(progress, { stage: 'pictures', done: 0, total: playlist.items.length, title: playlist.title });
 
     // Thumbnails are fetched outside the write transaction: better-sqlite3 is
     // synchronous, so awaiting inside a transaction would hold it open across
@@ -288,17 +388,23 @@ export default async function (fastify: FastifyInstance) {
       videoUrl: string;
       durationSeconds: number | null;
       externalId: string;
+      channelName: string | null;
+      channelUrl: string | null;
     }> = [];
 
-    for (const item of playlist.items) {
-      const existing = selectExisting.get(resolver.source, item.externalId) as
-        { id: string; thumbnail_path: string | null } | undefined;
-
-      const id = existing?.id || nanoid();
-      const thumbnailPath = existing?.thumbnail_path
-        || (item.thumbnailUrl ? await downloadThumbnail(item.thumbnailUrl, id) : null);
-
-      prepared.push({
+    // A few pictures at a time (in playlist order), counting each one done.
+    const AT_ONCE = 6;
+    for (let start = 0; start < playlist.items.length; start += AT_ONCE) {
+      const batch = await Promise.all(playlist.items.slice(start, start + AT_ONCE).map(async item => {
+        const existing = selectExisting.get(resolver.source, item.externalId) as
+          { id: string; thumbnail_path: string | null } | undefined;
+        const id = existing?.id || nanoid();
+        const thumbnailPath = existing?.thumbnail_path
+          || (item.thumbnailUrl ? await downloadThumbnail(item.thumbnailUrl, id) : null);
+        progress.done += 1;
+        return { item, existing, id, thumbnailPath };
+      }));
+      for (const { item, existing, id, thumbnailPath } of batch) prepared.push({
         id,
         isNew: !existing,
         thumbnailPath,
@@ -306,53 +412,84 @@ export default async function (fastify: FastifyInstance) {
         videoUrl: item.url,
         durationSeconds: item.durationSeconds,
         externalId: item.externalId,
+        channelName: item.channelName ?? null,
+        channelUrl: item.channelUrl ?? null,
       });
     }
+    progress.stage = 'saving';
 
     const insertStmt = db.prepare(`
       INSERT INTO videos
         (id, filename, filepath, relative_path, thumbnail_path, duration_seconds,
          source, external_id, external_url, external_playlist_id, external_playlist_title,
-         equipment, training_type, body_parts, intensity)
-      VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         equipment, training_type, body_parts, intensity, channel_name, channel_url, themes)
+      VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     // Refresh provider-owned fields on re-import. User-owned metadata
     // (description, equipment, training_type, body_parts, intensity) is
     // deliberately untouched so re-importing a playlist never wipes tagging.
-    const updateStmt = db.prepare(
-      'UPDATE videos SET filename = ?, thumbnail_path = ?, duration_seconds = ?, external_url = ?, external_playlist_id = ? WHERE id = ?'
-    );
+    // The shared row keeps the album it first came in with (others may have it
+    // there); which album it's in for this profile is set per profile below.
+    // A video already in the app keeps its title: importing a playlist again,
+    // or checking it for new videos, never renames what's there (in another
+    // language, say).
+    const updateStmt = db.prepare(`
+      UPDATE videos SET thumbnail_path = ?, duration_seconds = ?, external_url = ?,
+        external_playlist_id = COALESCE(external_playlist_id, ?)
+      WHERE id = ?
+    `);
 
     // An album the user already renamed keeps its name across re-imports —
     // otherwise every refresh would undo their edit.
-    const existingAlbumTitle = (db.prepare(
-      'SELECT external_playlist_title FROM videos WHERE external_playlist_id = ? AND external_playlist_title IS NOT NULL LIMIT 1'
-    ).get(playlist.playlistId) as { external_playlist_title?: string } | undefined)?.external_playlist_title;
+    // The name most of its videos carry: one video that came over from another
+    // album (and kept that album's name, before this was fixed) doesn't rename it.
+    // Only a name at least half its videos carry counts.
+    const named = db.prepare(`
+      SELECT external_playlist_title AS title, COUNT(*) AS n FROM videos WHERE external_playlist_id = ? AND external_playlist_title IS NOT NULL
+      GROUP BY external_playlist_title ORDER BY n DESC LIMIT 1
+    `).get(playlist.playlistId) as { title: string; n: number } | undefined;
+    const existingAlbumTitle = named && named.n * 2 >= prepared.length ? named.title : null;
     const albumTitle = existingAlbumTitle || playlist.title;
 
+    // The importer's own themes ("Shrek") are recognised in titles too.
+    const ownThemes = listCustomTags(profileId).theme;
+    // From the playlist's own name on YouTube, whatever the album has been renamed to.
+    const playlistThemes = themesFromTitle(playlist.title, ownThemes);
+    // What this profile's album had before, to say how many videos are new to it.
+    const hadBefore = new Set((db.prepare(
+      `SELECT id FROM ${PROFILE_VIDEOS} AS videos WHERE external_playlist_id = ? AND in_library = 1`
+    ).all(profileId, playlist.playlistId) as { id: string }[]).map(v => v.id));
     db.transaction(() => {
       for (const row of prepared) {
         if (row.isNew) {
           // Seeded from the title so a freshly imported playlist isn't a wall of
           // untagged videos. Only ever applied to new rows, so re-importing
           // never overwrites tagging the user has since corrected.
-          const tags = autoTagFromTitle(row.title);
+          const tags = autoTagFromTitle(row.title, ownThemes);
+          // A playlist called "Christmas workouts" makes each of its videos Christmas,
+          // whatever the video's own title says (themes only: other tags stay per video).
+          for (const t of [...playlistThemes, ...themesFromChannel(row.channelName)]) if (!tags.themes.includes(t)) tags.themes.push(t);
           insertStmt.run(
             row.id, row.title, row.videoUrl, row.thumbnailPath, row.durationSeconds,
             resolver.source, row.externalId, row.videoUrl, playlist.playlistId, albumTitle,
             JSON.stringify(tags.equipment), JSON.stringify(tags.training_type),
-            JSON.stringify(tags.body_parts), tags.intensity
+            JSON.stringify(tags.body_parts), tags.intensity, row.channelName, row.channelUrl,
+            JSON.stringify(tags.themes)
           );
         } else {
           updateStmt.run(
-            row.title, row.thumbnailPath, row.durationSeconds, row.videoUrl,
+            row.thumbnailPath, row.durationSeconds, row.videoUrl,
             playlist.playlistId, row.id
           );
+          if (row.channelName) {
+            db.prepare('UPDATE videos SET channel_name = ?, channel_url = COALESCE(?, channel_url) WHERE id = ?').run(row.channelName, row.channelUrl, row.id);
+          }
         }
       }
-      // Applied to the whole album so re-imported rows adopt the current name.
+      // The album's name as it comes, for anyone who hasn't renamed it; a
+      // rename is each profile's own (below), so it's never overwritten here.
       db.prepare(
-        'UPDATE videos SET external_playlist_title = ? WHERE external_playlist_id = ?'
+        'UPDATE videos SET external_playlist_title = ? WHERE external_playlist_id = ? AND external_playlist_title IS NULL'
       ).run(albumTitle, playlist.playlistId);
       // The playlist joins the importer's library (a video someone else
       // imported first is shared, not duplicated).
@@ -361,6 +498,27 @@ export default async function (fastify: FastifyInstance) {
          ON CONFLICT(profile_id, video_id) DO UPDATE SET in_library = 1`
       );
       for (const row of prepared) addToLibrary.run(profileId, row.id);
+      // For this profile, each video is now in this album, whatever album other
+      // profiles have it in. Moving it here also leaves its old album name behind
+      // (this profile's only).
+      const effective = db.prepare(`
+        SELECT COALESCE(pv.external_playlist_id, v.external_playlist_id) AS playlist, v.external_playlist_id AS shared
+        FROM profile_videos pv JOIN videos v ON v.id = pv.video_id WHERE pv.profile_id = ? AND pv.video_id = ?
+      `);
+      // Back in the album it first came in with: as it comes. In another one: that album, by this album's name.
+      const intoAlbum = db.prepare('UPDATE profile_videos SET external_playlist_id = ?, external_playlist_title = ? WHERE profile_id = ? AND video_id = ?');
+      for (const row of prepared) {
+        const now = effective.get(profileId, row.id) as { playlist: string | null; shared: string | null } | undefined;
+        if (!now || now.playlist === playlist.playlistId) continue;
+        if (now.shared === playlist.playlistId) intoAlbum.run(null, null, profileId, row.id);
+        else intoAlbum.run(playlist.playlistId, albumTitle, profileId, row.id);
+      }
+      // Renamed it before? Videos new to the album get that name too.
+      const myName = (db.prepare(`
+        SELECT pv.external_playlist_title AS title FROM profile_videos pv JOIN videos v ON v.id = pv.video_id
+        WHERE pv.profile_id = ? AND COALESCE(pv.external_playlist_id, v.external_playlist_id) = ? AND pv.external_playlist_title IS NOT NULL LIMIT 1
+      `).get(profileId, playlist.playlistId) as { title: string } | undefined)?.title;
+      if (myName) renameAlbumFor(profileId, playlist.playlistId, myName);
     })();
 
     const ids = prepared.map(r => r.id);
@@ -377,24 +535,43 @@ export default async function (fastify: FastifyInstance) {
     // already running it will pick these rows up on its own.
     enrichDescriptions(resolver, request.log);
 
+    // Checking an album for changes also takes out what's gone from the
+    // playlist on YouTube (removed, deleted or made private) — for this
+    // profile only, and never out of a plan. Not when the playlist was too
+    // long to read whole: what's missing may just be past the end.
+    let removedCount = 0;
+    if (refresh && !playlist.truncated) {
+      const onYouTube = new Set(playlist.items.map(i => i.externalId));
+      const gone = (db.prepare(
+        `SELECT id, external_id FROM ${PROFILE_VIDEOS} AS videos WHERE external_playlist_id = ? AND in_library = 1`
+      ).all(profileId, playlist.playlistId) as { id: string; external_id: string | null }[])
+        .filter(v => v.external_id && !onYouTube.has(v.external_id));
+      leaveAlbum(profileId, gone.map(v => v.id));
+      removedCount = gone.length;
+    }
+    saveTitleMode(profileId, playlist.playlistId, mode);
+
     return reply.send({
       success: true,
       playlistId: playlist.playlistId,
-      playlistTitle: albumTitle,
+      playlistTitle: videos[0]?.external_playlist_title || albumTitle,
+      // Videos that weren't in the app before (for "3 new videos").
+      addedCount: prepared.filter(r => !hadBefore.has(r.id)).length,
+      removedCount,
       truncated: playlist.truncated,
       importedCount: prepared.filter(r => r.isNew).length,
       totalCount: videos.length,
       videos,
     });
-  });
+  }
 
   /** Rename an imported album. Grouping is by playlist ID, so this is display-only. */
   fastify.patch('/playlist/:playlistId', async (request, reply) => {
     const profileId = requireProfile(request, reply);
     if (!profileId) return;
     const { playlistId } = request.params as { playlistId: string };
-    // The album name is shared, like tags — but only someone who has the
-    // playlist can rename it.
+    // The album's name is this profile's own: anyone else with the same
+    // playlist keeps theirs.
     const hasIt = db.prepare(
       `SELECT 1 FROM ${PROFILE_VIDEOS} AS videos WHERE external_playlist_id = ? LIMIT 1`
     ).get(profileId, playlistId);
@@ -406,11 +583,7 @@ export default async function (fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'A name is required' });
     }
 
-    const result = db.prepare(
-      'UPDATE videos SET external_playlist_title = ? WHERE external_playlist_id = ?'
-    ).run(trimmed, playlistId);
-
-    if (result.changes === 0) {
+    if (renameAlbumFor(profileId, playlistId, trimmed) === 0) {
       return reply.code(404).send({ error: 'Playlist not found' });
     }
 
@@ -443,29 +616,7 @@ export default async function (fastify: FastifyInstance) {
       return reply.code(404).send({ error: 'Playlist not found' });
     }
 
-    const videos: { id: string; thumbnail_path: string | null }[] = [];
-    db.transaction(() => {
-      const leave = db.prepare('DELETE FROM profile_videos WHERE profile_id = ? AND video_id = ?');
-      const stillWanted = db.prepare('SELECT 1 FROM profile_videos WHERE video_id = ? LIMIT 1');
-      const row = db.prepare('SELECT id, thumbnail_path FROM videos WHERE id = ?');
-      const drop = db.prepare('DELETE FROM videos WHERE id = ?');
-      for (const { id } of mine) {
-        leave.run(profileId, id);
-        if (stillWanted.get(id)) continue;
-        videos.push(row.get(id) as { id: string; thumbnail_path: string | null });
-        drop.run(id);
-      }
-    })();
-
-    // Thumbnails were downloaded by this app and belong to nothing else.
-    for (const video of videos) {
-      if (!video.thumbnail_path) continue;
-      try {
-        fs.unlinkSync(path.join(THUMB_DIR, video.thumbnail_path));
-      } catch {
-        // Already gone, or never written — nothing to clean up.
-      }
-    }
+    leaveAlbum(profileId, mine.map(v => v.id));
 
     return reply.send({ success: true, deletedCount: mine.length });
   });

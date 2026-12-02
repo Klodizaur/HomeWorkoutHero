@@ -227,6 +227,8 @@
   --t-tag-body-ink: #3E5A33;
   --t-tag-gear-bg: #EFE3EE;
   --t-tag-gear-ink: #6A3561;
+  --t-tag-theme-bg: #DCE6F4;
+  --t-tag-theme-ink: #2C4A78;
 
   /* Shadows */
   --t-shadow-modal: 0 30px 80px rgba(40, 14, 4, 0.35);

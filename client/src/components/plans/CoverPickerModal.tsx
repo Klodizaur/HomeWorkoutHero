@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ImagePlus, Trash2 } from 'lucide-react';
+import { Check, ImagePlus, LayoutGrid } from 'lucide-react';
+import { CoverCollage } from './PlanCards';
 import Modal, { CloseButton } from '../modal/Modal';
 import type { Video } from '../../types/video';
 
@@ -20,11 +21,17 @@ interface Props {
   onRemove: () => void;
 }
 
-/** Change a plan's cover: one of its own videos' pictures, or an image of your own. */
+/**
+ * Change a plan's cover: a collage of its first videos' pictures (what a plan
+ * has until you pick something), one of its videos' pictures, or an image of
+ * your own.
+ */
 export default function CoverPickerModal(props: Props) {
   const { planName, currentUrl, blurred, loading, videos, uploading, onClose } = props;
   const { t } = useTranslation();
-  const [tab, setTab] = useState<'thumbnail' | 'upload'>('thumbnail');
+  const [tab, setTab] = useState<'collage' | 'thumbnail' | 'upload'>(currentUrl ? 'thumbnail' : 'collage');
+  const collage = [...new Set(videos.map(v => v.thumbnail_path).filter((p): p is string => Boolean(p)))].slice(0, 4).map(p => `/thumbnails/${p}`);
+  const usingCollage = !currentUrl;
 
   return (
     <Modal width={640} onClose={onClose} busy={uploading} label={t('plans.set_background')}>
@@ -36,11 +43,24 @@ export default function CoverPickerModal(props: Props) {
         <CloseButton onClick={onClose} disabled={uploading} />
       </div>
 
-      <div className="md-body" style={{ gap: 16 }}>
+      <div className="md-body cv-body" style={{ gap: 16 }}>
         <div className="rx-seg cv-tabs">
-          <button type="button" className={tab === 'thumbnail' ? 'is-on' : ''} onClick={() => setTab('thumbnail')}>{t('plans.choose_from_library')}</button>
+          <button type="button" className={tab === 'collage' ? 'is-on' : ''} onClick={() => setTab('collage')}>{t('plans.cover_collage')}</button>
+          <button type="button" className={tab === 'thumbnail' ? 'is-on' : ''} onClick={() => setTab('thumbnail')}>{t('plans.cover_one_picture')}</button>
           <button type="button" className={tab === 'upload' ? 'is-on' : ''} onClick={() => setTab('upload')}>{t('plans.upload_image')}</button>
         </div>
+
+        {tab === 'collage' ? (
+          <div className="cv-collage">
+            <div className="cv-collage-preview">
+              {collage.length ? <CoverCollage thumbs={collage} /> : <LayoutGrid size={28} />}
+            </div>
+            <p className="md-text">{t('plans.cover_collage_note')}</p>
+            <button type="button" className={`rx-btn${usingCollage ? '' : ' rx-btn--primary'} cv-collage-use`} disabled={usingCollage || collage.length === 0} onClick={props.onRemove}>
+              {usingCollage ? <><Check size={16} />{t('plans.cover_collage_on')}</> : t('plans.cover_collage_use')}
+            </button>
+          </div>
+        ) : (<>
 
         {/* The blur switch shows even before a cover is picked: it is a
             setting of the plan, and hiding it until the second visit meant
@@ -54,11 +74,6 @@ export default function CoverPickerModal(props: Props) {
               <span className={`lib-scope-track${blurred ? ' is-on' : ''}`}><span className="lib-scope-knob" /></span>
               {t('plans.blur_background')}
             </button>
-            {currentUrl && (
-              <button type="button" className="cv-remove" onClick={props.onRemove}>
-                <Trash2 size={15} />{t('plans.remove_background')}
-              </button>
-            )}
           </div>
         </div>
 
@@ -102,6 +117,7 @@ export default function CoverPickerModal(props: Props) {
             />
           </label>
         )}
+        </>)}
       </div>
     </Modal>
   );

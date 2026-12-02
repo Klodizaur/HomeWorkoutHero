@@ -1,32 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { profileStore } from '../lib/profileStorage';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import LibraryToolbar, { LibrarySort, LibraryView, SortPill } from '../components/library/LibraryToolbar';
 import FiltersSheet from '../components/library/FiltersSheet';
 import { FolderCard, FolderItem, FolderRow, VideoGridCard, VideoListRow } from '../components/library/LibraryCards';
 import VideoDetailsModal from '../components/VideoDetailsModal';
-import { EMPTY_LENGTH, isLengthActive, LengthRange, matchesLength, matchesLevel, matchesTags, matchesQuery, useFilterMatchMode } from '../lib/filters';
+import { EMPTY_LENGTH, isLengthActive, LengthRange, matchesLength, matchesLevel, matchesTags, matchesQuery, useFilterMatchMode, videoSearchFields } from '../lib/filters';
 import { useLengthLabel } from '../components/library/LengthFilter';
 import { useIsMobile } from '../lib/useIsMobile';
-import { ChevronLeft, ChevronRight, Pin, Sparkles, Pencil, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, MoreHorizontal, Pin, RefreshCw, Sparkles, Pencil, Trash2 } from 'lucide-react';
 import { setPinned, usePinnedFolders } from '../lib/pins';
 import '../styles/library.css';
 import { useMetaLabels } from '../lib/labels';
 import { fromAlbumRouteParam, toAlbumRouteParam, toPosixPath, isExternalVideo, isExternalAlbumKey, isFavoritesAlbumKey, playlistIdFromAlbumKey } from '../lib/paths';
 import { toggleVideoFavorite } from '../lib/favorites';
-import { notify } from '../lib/notify';
 import { confirmDialog } from '../lib/confirm';
 import { useAiAvailable } from '../lib/useAiAvailable';
 import { inLibrary, Video } from '../types/video';
 import { naturalCompare, sortVideos } from '../lib/videoSort';
 import { timeAgo } from '../lib/dates';
 import { useRootFolderName } from '../lib/rootFolder';
+import { useSelection } from '../lib/selection';
+import { useDragSelect } from '../lib/dragSelect';
+import { bulkFavorite, cleanDescriptions } from '../lib/bulkActions';
+import SelectionBar from '../components/library/SelectionBar';
+import BulkTagEditor from '../components/library/BulkTagEditor';
 
 const PAGE = 24;
 
 export default function Album() {
   const { albumId } = useParams();
   const [videos, setVideos] = useState<Video[]>([]);
+  // Picking several videos to tag at once (select mode).
+  const selection = useSelection();
+  // Sweep a box over the videos to pick many at once.
+  const [videoArea, setVideoArea] = useState<HTMLDivElement | null>(null);
+  useDragSelect(videoArea, () => selection.ids, selection.set);
+  const picked = videos.filter(v => selection.ids.has(v.id));
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [albumKey, setAlbumKey] = useState<string>('');
   // User-picked cover, or null to fall back to the first video's thumbnail.
   const [customImage, setCustomImage] = useState<string | null>(null);
@@ -45,6 +57,7 @@ export default function Album() {
   const [selectedEquipment, setSelectedEquipment] = useState<string[]>([]);
   const [selectedTrainingType, setSelectedTrainingType] = useState<string[]>([]);
   const [selectedBodyParts, setSelectedBodyParts] = useState<string[]>([]);
+  const [selectedThemes, setSelectedThemes] = useState<string[]>([]);
   const [selectedIntensity, setSelectedIntensity] = useState<string[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<string[]>([]);
   const [selectedLength, setSelectedLength] = useState<LengthRange>(EMPTY_LENGTH);
@@ -61,7 +74,7 @@ export default function Album() {
   useEffect(() => {
     const key = fromAlbumRouteParam(albumId);
     setAlbumKey(key);
-    setCustomImage(localStorage.getItem(`albumImage:${key}`));
+    setCustomImage(profileStore.get(`albumImage:${key}`, { claim: true }));
     fetch('/api/library/videos')
       .then(r => r.json())
       .then((data: Video[]) => setVideos((data || []).filter(inLibrary)))
@@ -95,7 +108,7 @@ export default function Album() {
   // A whole folder can be pinned to the top of the Library (not a subfolder
   // inside it, nor Favourites, which is always first anyway).
   const pinnedKeys = usePinnedFolders();
-  const canPin = !!albumKey && !isFavoritesAlbum && !currentSub;
+  const canPin = !!albumKey && !currentSub;
   const isPinned = canPin && pinnedKeys.includes(albumKey);
   const isFlatAlbum = isExternalAlbum || isFavoritesAlbum;
 
@@ -132,7 +145,7 @@ export default function Album() {
       : naturalCompare(a.key, b.key));
 
   const filterCount = selectedEquipment.length + selectedTrainingType.length
-    + selectedBodyParts.length + selectedIntensity.length + selectedLevel.length + (isLengthActive(selectedLength) ? 1 : 0);
+    + selectedBodyParts.length + selectedThemes.length + selectedIntensity.length + selectedLevel.length + (isLengthActive(selectedLength) ? 1 : 0);
   const isFiltering = filterCount > 0 || q.trim().length > 0;
 
   /** Videos sitting directly in this folder, not in one of its subfolders. */
@@ -150,12 +163,13 @@ export default function Album() {
 
   // Videos to display (apply all active filters)
   const filtered = scoped.filter(v => {
-    if (!matchesQuery([v.filename, v.description], q)) return false;
+    if (!matchesQuery(videoSearchFields(v, labels), q)) return false;
     if (!matchesTags(v.equipment, selectedEquipment, matchMode)) return false;
     if (!matchesTags(v.training_type, selectedTrainingType, matchMode)) return false;
     if (selectedIntensity.length > 0 && !selectedIntensity.includes(v.intensity || '')) return false;
     if (!matchesLevel(v.level, selectedLevel)) return false;
     if (!matchesTags(v.body_parts, selectedBodyParts, matchMode)) return false;
+    if (!matchesTags(v.themes, selectedThemes, 'any')) return false;
     if (!matchesLength(v.duration_seconds, selectedLength)) return false;
     return true;
   });
@@ -198,6 +212,88 @@ export default function Album() {
     }
   };
 
+  // Check the YouTube playlist for videos added since: the same import, which
+  // only adds what's new. What's already here (titles, tags, plans, progress)
+  // stays as it is, and new videos are named the way the album was imported.
+  // The album's ⋯ menu: closes on a click outside it or Escape.
+  const [moreOpen, setMoreOpen] = useState(false);
+  // The playlist on YouTube: to open it there, or copy its link (says "Copied" for a moment).
+  const playlistUrl = playlistId && playlistId !== 'unknown' ? `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}` : null;
+  const [copied, setCopied] = useState(false);
+  const copyPlaylistLink = async () => {
+    if (!playlistUrl) return;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(playlistUrl);
+      ok = true;
+    } catch {
+      // No clipboard access (some browsers): the older way, through a hidden field.
+      const field = document.createElement('textarea');
+      field.value = playlistUrl;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      field.remove();
+    }
+    if (!ok) return;
+    setCopied(true);
+    window.setTimeout(() => { setCopied(false); setMoreOpen(false); }, 1200);
+  };
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const away = (e: MouseEvent) => { if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [moreOpen]);
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState<string | null>(null);
+  const handleCheckForNew = async () => {
+    if (!playlistId || checking) return;
+    setChecking(true);
+    setCheckResult(null);
+    try {
+      const res = await fetch('/api/external/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`, refresh: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const key = `import.error_${data?.code || 'failed'}`;
+        const translated = t(key);
+        setCheckResult(translated === key ? t('import.error_failed') : translated);
+        return;
+      }
+      const incoming = (data.videos || []) as Video[];
+      setVideos(prev => {
+        const byId = new Map(incoming.map(v => [v.id, v]));
+        const kept = prev.map(v => byId.get(v.id) ?? v);
+        const have = new Set(prev.map(v => v.id));
+        return [...kept, ...incoming.filter(v => !have.has(v.id))];
+      });
+      // Gone from the playlist: out of the album (a plan keeps what it uses), so reload what's in the library.
+      if (data.removedCount > 0) {
+        const fresh = await (await fetch('/api/library/videos')).json() as Video[];
+        setVideos((fresh || []).filter(inLibrary));
+      }
+      const parts = [
+        data.addedCount > 0 ? t('library.check_new_added', { count: data.addedCount }) : '',
+        data.removedCount > 0 ? t('library.check_new_removed', { count: data.removedCount }) : '',
+      ].filter(Boolean);
+      setCheckResult(parts.length ? parts.join(' · ') : t('library.check_new_none'));
+    } catch {
+      setCheckResult(t('import.error_failed'));
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const handleDeletePlaylist = async () => {
     if (!playlistId) return;
 
@@ -232,62 +328,12 @@ export default function Album() {
     }
   };
 
-  /**
-   * Clean every description in this album.
-   *
-   * Unlike the per-video button in the editor this writes straight to the
-   * library — a hundred descriptions can't be reviewed one at a time — so it
-   * asks first and says exactly how many videos it will rewrite. Progress is
-   * reported by the panel mounted at the app root, which survives navigating
-   * away. Tags are never touched.
-   */
-  const handleCleanDescriptions = async () => {
-    const withDescriptions = mainVideos.filter(v => (v.description || '').trim());
-    if (withDescriptions.length === 0) {
-      notify(t('ai.cleanup_none'), 'ok');
-      return;
-    }
-    // Translating is a bigger commitment than tidying — it replaces the
-    // creator's own words rather than trimming around them — so the warning
-    // says which one is about to happen. Read at click time rather than on
-    // page load, since it only matters here.
-    let language = '';
-    try {
-      const cfg = await (await fetch('/api/ai/settings')).json();
-      language = cfg?.descriptionLanguage || '';
-    } catch {
-      // Settings unreadable; warn about the tidy-only case, which is the default.
-    }
-
-    const message = language
-      ? t('ai.cleanup_confirm_translate', {
-          count: withDescriptions.length,
-          language: language === 'pl' ? 'Polski' : 'English',
-        })
-      : t('ai.cleanup_confirm', { count: withDescriptions.length });
-
-    const ok = await confirmDialog({
-      title: t('ai.cleanup_album'),
-      message,
-      confirmLabel: t('ai.clean_btn'),
-    });
-    if (!ok) return;
-
-    try {
-      const res = await fetch('/api/ai/clean-descriptions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          videoIds: withDescriptions.map(v => v.id),
-          label: isFavoritesAlbum ? t('library.favorites') : isExternalAlbum ? playlistTitle : albumKey === '.' ? 'Root' : albumKey,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) notify(data?.error || t('ai.error_generic'));
-    } catch {
-      notify(t('ai.error_unreachable'));
-    }
-  };
+  // Clean every description in this album (lib/bulkActions).
+  const handleCleanDescriptions = () => cleanDescriptions(
+    mainVideos,
+    isFavoritesAlbum ? t('library.favorites') : isExternalAlbum ? playlistTitle : albumKey === '.' ? 'Root' : albumKey,
+    t,
+  );
 
 
   const isMobile = useIsMobile();
@@ -329,7 +375,7 @@ export default function Album() {
 
   const clearAll = () => {
     setSelectedEquipment([]); setSelectedTrainingType([]);
-    setSelectedBodyParts([]); setSelectedIntensity([]); setSelectedLevel([]); setSelectedLength(EMPTY_LENGTH); setQ('');
+    setSelectedBodyParts([]); setSelectedThemes([]); setSelectedIntensity([]); setSelectedLevel([]); setSelectedLength(EMPTY_LENGTH); setQ('');
   };
 
   /** Path shown under a video title, relative to the folder being viewed. */
@@ -386,7 +432,62 @@ export default function Album() {
           </div>
 
           <div className="lib-folder-actions">
-            {canPin && (
+            {/* A YouTube album: one action in sight, the rest in its ⋯ menu. */}
+            {isExternalAlbum ? (
+              <>
+                {playlistId && playlistId !== 'unknown' && (
+                  <button type="button" className="lib-folder-action" onClick={handleCheckForNew} disabled={checking}>
+                    <RefreshCw size={14} className={`lib-action-icon${checking ? ' lib-spin' : ''}`} />
+                    <span>{checking ? t('library.check_new_checking') : t('library.check_new')}</span>
+                  </button>
+                )}
+                <div className="lib-album-more" ref={moreRef}>
+                  <button
+                    type="button"
+                    className={`lib-icon-btn${moreOpen ? ' is-on' : ''}`}
+                    aria-haspopup="menu"
+                    aria-expanded={moreOpen}
+                    title={t('library.more_actions')}
+                    aria-label={t('library.more_actions')}
+                    onClick={() => setMoreOpen(o => !o)}
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                  {moreOpen && (
+                    <div className="lib-album-menu" role="menu">
+                      {playlistUrl && (
+                        <>
+                          <a role="menuitem" href={playlistUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMoreOpen(false)}>
+                            <ExternalLink size={16} />{t('library.open_on_youtube')}
+                          </a>
+                          <button type="button" role="menuitem" onClick={() => void copyPlaylistLink()}>
+                            {copied ? <Check size={16} className="is-ok" /> : <Copy size={16} />}{copied ? t('library.link_copied') : t('library.copy_playlist_link')}
+                          </button>
+                          <div className="lib-album-menu-sep" role="separator" />
+                        </>
+                      )}
+                      {canPin && (
+                        <button type="button" role="menuitem" onClick={() => { setPinned(albumKey, !isPinned); setMoreOpen(false); }}>
+                          <Pin size={16} />{t(isPinned ? 'library.pinned_to_top' : 'library.pin_to_top')}
+                        </button>
+                      )}
+                      <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void handleRenamePlaylist(); }}>
+                        <Pencil size={16} />{t('library.rename_playlist')}
+                      </button>
+                      {/* Only imported playlists carry descriptions worth cleaning up. */}
+                      {aiAvailable && (
+                        <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); handleCleanDescriptions(); }}>
+                          <Sparkles size={16} />{t('ai.cleanup_album')}
+                        </button>
+                      )}
+                      <button type="button" role="menuitem" className="is-danger" onClick={() => { setMoreOpen(false); void handleDeletePlaylist(); }}>
+                        <Trash2 size={16} />{t('library.delete_playlist')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : canPin && (
               <button
                 type="button"
                 className={`lib-folder-action lib-folder-pin${isPinned ? ' is-on' : ''}`}
@@ -397,23 +498,7 @@ export default function Album() {
                 <span>{t(isPinned ? 'library.pinned_to_top' : 'library.pin_to_top')}</span>
               </button>
             )}
-            {isExternalAlbum && (
-              <>
-                <button type="button" className="lib-icon-btn" title={t('library.rename_playlist')} onClick={handleRenamePlaylist}>
-                  <Pencil size={16} />
-                </button>
-                <button type="button" className="lib-icon-btn lib-icon-btn--danger" title={t('library.delete_playlist')} onClick={handleDeletePlaylist}>
-                  <Trash2 size={16} />
-                </button>
-              </>
-            )}
-            {/* Only imported playlists carry descriptions worth cleaning up. */}
-            {aiAvailable && isExternalAlbum && (
-              <button type="button" className="lib-folder-action" onClick={handleCleanDescriptions}>
-                <Sparkles size={14} className="lib-action-icon" />
-                <span>{t('ai.cleanup_album')}</span>
-              </button>
-            )}
+            {checkResult && <span className="lib-check-result" role="status">{checkResult}</span>}
           </div>
         </div>
       </div>
@@ -429,6 +514,7 @@ export default function Album() {
         activeChips={[
           ...selectedEquipment.map(v => ({ key: `eq:${v}`, label: labels.equipment(v), category: 'gear' as const, remove: () => setSelectedEquipment(p => p.filter(x => x !== v)) })),
           ...selectedTrainingType.map(v => ({ key: `type:${v}`, label: labels.trainingType(v), category: 'type' as const, remove: () => setSelectedTrainingType(p => p.filter(x => x !== v)) })),
+          ...selectedThemes.map(v => ({ key: `theme:${v}`, label: labels.theme(v), category: 'theme' as const, remove: () => setSelectedThemes(p => p.filter(x => x !== v)) })),
           ...selectedBodyParts.map(v => ({ key: `body:${v}`, label: labels.bodyPart(v), category: 'body' as const, remove: () => setSelectedBodyParts(p => p.filter(x => x !== v)) })),
           ...selectedIntensity.map(v => ({ key: `int:${v}`, label: labels.intensity(v), category: 'intensity' as const, remove: () => setSelectedIntensity(p => p.filter(x => x !== v)) })),
           ...selectedLevel.map(v => ({ key: `lvl:${v}`, label: labels.level(v), category: 'intensity' as const, remove: () => setSelectedLevel(p => p.filter(x => x !== v)) })),
@@ -488,6 +574,7 @@ export default function Album() {
                   : t('library.all_videos')}
             </h2>
             <span className="lib-section-count">{sorted.length}</span>
+            {!selection.selecting && <button type="button" className="sel-start" onClick={selection.start}>{t('library.select')}</button>}
             <SortPill
               value={sortMode}
               onChange={value => { setSortMode(value); setLimit(PAGE); }}
@@ -528,10 +615,13 @@ export default function Album() {
               </div>
             </div>
           ) : effectiveView === 'grid' ? (
-            <div className="lib-grid">
+            <div ref={setVideoArea} className={`lib-grid${selection.selecting ? ' is-selecting' : ''}`}>
               {displayed.map(video => (
                 <VideoGridCard
                   key={video.id}
+                  onSelect={() => selection.toggle(video.id)}
+                  selected={selection.has(video.id)}
+                  selecting={selection.selecting}
                   video={video}
                   meta={relMeta(video)}
                   note={video.added_at ? timeAgo(video.added_at, i18n.language) : undefined}
@@ -543,10 +633,13 @@ export default function Album() {
               ))}
             </div>
           ) : (
-            <div className="lib-video-rows">
+            <div ref={setVideoArea} className={`lib-video-rows${selection.selecting ? ' is-selecting' : ''}`}>
               {displayed.map(video => (
                 <VideoListRow
                   key={video.id}
+                  onSelect={() => selection.toggle(video.id)}
+                  selected={selection.has(video.id)}
+                  selecting={selection.selecting}
                   video={video}
                   meta={relMeta(video)}
                   note={video.added_at ? timeAgo(video.added_at, i18n.language) : undefined}
@@ -577,6 +670,8 @@ export default function Album() {
         onTrainingType={setSelectedTrainingType}
         bodyParts={selectedBodyParts}
         onBodyParts={setSelectedBodyParts}
+        themes={selectedThemes}
+        onThemes={setSelectedThemes}
         intensity={selectedIntensity}
         onIntensity={setSelectedIntensity}
         level={selectedLevel}
@@ -589,6 +684,31 @@ export default function Album() {
         resultCount={filtered.length}
       />
 
+      {selection.selecting && (
+        <SelectionBar
+          count={selection.ids.size}
+          total={sorted.length}
+          onSelectAll={() => selection.selectAll(sorted.map(v => v.id))}
+          onClear={selection.clear}
+          onEditTags={() => setBulkOpen(true)}
+          onExit={selection.exit}
+          allFavorite={picked.length > 0 && picked.every(v => v.is_favorite)}
+          onFavorite={() => bulkFavorite(picked, setVideos, t)}
+          onCleanup={aiAvailable ? () => cleanDescriptions(picked, t('library.selection_label'), t, 'selection') : undefined}
+        />
+      )}
+      {bulkOpen && (
+        <BulkTagEditor
+          videos={videos.filter(v => selection.ids.has(v.id))}
+          onClose={() => setBulkOpen(false)}
+          onSaved={updated => {
+            const byId = new Map(updated.map(v => [v.id, v]));
+            setVideos(prev => prev.map(v => (byId.has(v.id) ? { ...v, ...byId.get(v.id)! } : v)));
+            setBulkOpen(false);
+            selection.exit();
+          }}
+        />
+      )}
       {detailsVideo && (
         <VideoDetailsModal
           video={detailsVideo}

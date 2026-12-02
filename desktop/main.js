@@ -760,6 +760,12 @@ function openApp() {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+  // Links that open a new tab (a playlist on YouTube, the guide, a creator's
+  // channel) go to the person's own browser, not a bare window inside the app.
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:\/\//i.test(target)) shell.openExternal(target);
+    return { action: 'deny' };
+  });
   log('Loading window:', url);
   mainWindow.loadURL(url);
   mainWindow.once('ready-to-show', () => mainWindow && mainWindow.show());

@@ -28,6 +28,23 @@ const planFile = {
   }],
 };
 
+const xmasFile = {
+  format: 'homeworkouthero.plan',
+  version: 1,
+  exportedAt: '2026-12-01T00:00:00.000Z',
+  appVersion: '2.4.0',
+  plans: [{
+    name: 'Christmas Strength',
+    category: 'strength',
+    description: 'Festive.',
+    workoutPattern: [1],
+    backgroundBlur: 0,
+    workouts: [
+      { name: 'Leg day', sequenceOrder: 0, videos: [{ source: 'youtube', externalId: 'Christmas01', title: '20 Minute Dumbbell Leg Workout', durationSeconds: 1200, trainingType: ['Strength'], themes: [] }] },
+    ],
+  }],
+};
+
 const index = {
   version: 1,
   plans: [{
@@ -37,6 +54,14 @@ const index = {
     stats: { workouts: 2, videos: 1, sessionMinutes: 10, weeks: 1, rhythm: [1, 0] },
     tags: { trainingType: ['Stretching'], bodyParts: [], equipment: [], intensity: [] },
     preview: ['abcdefghijk', 'not an id!'],
+    level: 'beginner', focus: ['core', 'nonsense', 'back', 'legs'], easy: true, noEquipment: true, noJumping: 'yes',
+    categories: ['Yoga', 'Dance', 42],
+  }, {
+    slug: 'christmas-strength', name: 'Christmas Strength', category: 'strength', description: 'Festive.',
+    summary: { en: 'Festive.' }, credits: [{ name: 'Someone', url: 'https://www.youtube.com/@someone' }],
+    author: 'Home Workout Hero', added: '2026-12-01', file: 'plans/christmas-strength/plan.json', cover: null,
+    stats: { workouts: 1, videos: 1, sessionMinutes: 20, weeks: 1, rhythm: [1] },
+    tags: { trainingType: ['Strength'], bodyParts: [], equipment: [], intensity: [], themes: ['christmas'] },
   }],
 };
 
@@ -52,6 +77,7 @@ beforeAll(async () => {
     if (!feedUp) { res.writeHead(503); res.end(); return; }
     const body = req.url === '/plans-feed/index.json' ? index
       : req.url === '/plans-feed/plans/take-it-easy/plan.json' ? planFile
+      : req.url === '/plans-feed/plans/christmas-strength/plan.json' ? xmasFile
       : null;
     if (!body) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -79,9 +105,15 @@ describe('free plans', () => {
   it('lists the published plans, and fetches the list once for a quick second look', async () => {
     const first = await api.get('/api/free-plans');
     expect(first.statusCode).toBe(200);
-    expect(first.json().plans).toMatchObject([{ slug: 'take-it-easy', name: 'Take it easy', ownPlanId: null, coverUrl: null, preview: ['abcdefghijk'] }]);
+    expect(first.json().plans[0]).toMatchObject({ slug: 'take-it-easy', name: 'Take it easy', ownPlanId: null, coverUrl: null, preview: ['abcdefghijk'] });
     await api.get('/api/free-plans');
     expect(requests.filter(u => u.endsWith('index.json'))).toHaveLength(1);
+  });
+
+  it("passes on the plan's at-a-glance facts, keeping only values it knows", async () => {
+    const [plan] = (await api.get('/api/free-plans')).json().plans;
+    // "easy" is the older name for light; a non-boolean flag counts as not set.
+    expect(plan).toMatchObject({ level: 'beginner', focus: ['core', 'back'], light: true, easy: true, noEquipment: true, noJumping: false, categories: ['Yoga', 'Dance'] });
   });
 
   it('previews a plan day by day, placeholders and all', async () => {
@@ -104,6 +136,30 @@ describe('free plans', () => {
     const plan = (await api.get(`/api/plan/${planId}`)).json();
     expect(plan.days.map((d: any) => [d.placeholder, d.kind, d.videos.length])).toEqual([[false, null, 1], [true, 'activity', 0]]);
     expect((await api.get('/api/free-plans')).json().plans[0].ownPlanId).toBe(planId);
+  });
+
+  it("gives every video a Christmas plan's Theme tag, even when the file missed it", async () => {
+    const preview = await api.get('/api/free-plans/christmas-strength');
+    expect(preview.json().days[0].videos[0].themes).toEqual(['christmas']);
+
+    expect((await api.post('/api/free-plans/christmas-strength/import', {})).statusCode).toBe(200);
+    const video = ((await api.get('/api/library/videos')).json() as { filename: string; themes: string[] }[])
+      .find(v => v.filename === '20 Minute Dumbbell Leg Workout');
+    expect(video?.themes).toEqual(['christmas']);
+  });
+
+  it("goes under the library's category, whatever the plan file calls its own", async () => {
+    const listed = (await api.get('/api/free-plans')).json().plans[0].categories[0];
+    expect(listed).not.toBe('mobility');
+    for (const own of ['mobility', null]) {
+      planFile.plans[0].category = own as any;
+      clearFreePlanCache();
+      const res = await api.post('/api/free-plans/take-it-easy/import', {});
+      const plan = (await api.get(`/api/plan/${res.json().planId}`)).json();
+      expect(plan.plan?.category ?? plan.category).toBe(listed);
+    }
+    planFile.plans[0].category = 'mobility';
+    clearFreePlanCache();
   });
 
   it('says so plainly when the feed is offline or the plan is gone', async () => {

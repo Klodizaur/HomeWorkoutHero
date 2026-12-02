@@ -11,7 +11,7 @@ export type LibraryView = 'grid' | 'list';
 export interface ActiveChip {
   key: string;
   label: string;
-  category: 'intensity' | 'type' | 'body' | 'gear' | 'length';
+  category: 'intensity' | 'type' | 'theme' | 'body' | 'gear' | 'length';
   remove: () => void;
 }
 
@@ -48,9 +48,7 @@ export function SortPill<T extends string>({ value, onChange, options }: { value
   const { t } = useTranslation();
   const current = options.find(o => o.value === value)?.label ?? '';
   return (
-    // `is-changed` marks a sort other than the first (default) one: the phone
-    // toolbar shows the pill as an icon only, and the dot is how it says so.
-    <div className={`lib-sort${options.length > 0 && value !== options[0].value ? ' is-changed' : ''}`} title={current}>
+    <div className="lib-sort" title={current}>
       <ArrowUpDown size={15} />
       <span className="lib-sort-label">{current}</span>
       <ChevronDown size={14} className="lib-sort-caret" />

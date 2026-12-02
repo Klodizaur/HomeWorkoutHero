@@ -6,6 +6,8 @@ import Modal, { CloseButton } from './modal/Modal';
 type Props = {
   /** A single plan's id, or null to back up every plan. */
   planId: string | null;
+  /** Several plans picked on the Plans page (instead of planId). */
+  planIds?: string[];
   planName?: string;
   onClose: () => void;
 };
@@ -30,19 +32,21 @@ function safeFilename(name: string): string {
  * file is fetched first and the message is chosen from what it actually
  * contains, rather than explaining both cases every time.
  */
-export default function ExportPlanModal({ planId, planName, onClose }: Props) {
+export default function ExportPlanModal({ planId, planIds, planName, onClose }: Props) {
+  const several = Boolean(planIds && planIds.length > 1);
   const { t } = useTranslation();
   const [file, setFile] = useState<ExportFile | null>(null);
   const [error, setError] = useState('');
   const [downloaded, setDownloaded] = useState(false);
 
   useEffect(() => {
-    const url = planId ? `/api/plan/export?ids=${encodeURIComponent(planId)}` : '/api/plan/export';
+    const ids = planIds && planIds.length ? planIds : planId ? [planId] : null;
+    const url = ids ? `/api/plan/export?ids=${ids.map(encodeURIComponent).join(',')}` : '/api/plan/export';
     fetch(url)
       .then(res => (res.ok ? res.json() : Promise.reject(new Error('failed'))))
       .then(setFile)
       .catch(() => setError(t('transfer.export_failed')));
-  }, [planId, t]);
+  }, [planId, planIds, t]);
 
   const videos = file ? file.plans.flatMap(p => p.workouts.flatMap(w => w.videos)) : [];
   const localCount = videos.filter(v => v.source === 'local').length;
@@ -52,7 +56,9 @@ export default function ExportPlanModal({ planId, planName, onClose }: Props) {
   const download = () => {
     if (!file || downloaded) return;
     const stamp = new Date().toISOString().split('T')[0];
-    const name = planId
+    const name = several
+      ? `homeworkouthero-plans-${stamp}.json`
+      : planId || planIds?.length
       ? `${safeFilename(planName || file.plans[0]?.name || 'plan')}.hwh-plan.json`
       : `homeworkouthero-backup-${stamp}.json`;
     const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
@@ -74,7 +80,7 @@ export default function ExportPlanModal({ planId, planName, onClose }: Props) {
   if (localCount > 0) notes.push(t('transfer.note_local', { count: localCount }));
 
   return (
-    <Modal width={540} onClose={onClose} label={planId ? t('transfer.export_title') : t('transfer.export_all_title')}>
+    <Modal width={540} onClose={onClose} label={several ? t('transfer.export_some_title', { count: planIds!.length }) : planId ? t('transfer.export_title') : t('transfer.export_all_title')}>
       <div className="md-head" style={{ paddingBottom: 8 }}>
         <div className="md-icon"><Archive size={24} /></div>
         <div style={{ flex: 1 }} />
@@ -83,8 +89,8 @@ export default function ExportPlanModal({ planId, planName, onClose }: Props) {
 
       <div className="md-body">
         <div>
-          <h2 className="md-title">{planId ? t('transfer.export_title') : t('transfer.export_all_title')}</h2>
-          {file && planId && <p className="md-text">{file.plans[0]?.name}</p>}
+          <h2 className="md-title">{several ? t('transfer.export_some_title', { count: planIds!.length }) : planId || planIds?.length ? t('transfer.export_title') : t('transfer.export_all_title')}</h2>
+          {file && (planId || planIds?.length === 1) && <p className="md-text">{file.plans[0]?.name}</p>}
         </div>
 
         {error && <div className="md-error" role="alert">{error}</div>}

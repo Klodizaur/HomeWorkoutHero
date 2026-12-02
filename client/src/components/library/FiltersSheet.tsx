@@ -17,6 +17,9 @@ interface Props {
   onTrainingType: (next: string[]) => void;
   bodyParts: string[];
   onBodyParts: (next: string[]) => void;
+  /** Themes to keep. Optional so screens without the filter still work. */
+  themes?: string[];
+  onThemes?: (next: string[]) => void;
   intensity: string[];
   onIntensity: (next: string[]) => void;
   /** Levels to keep. Optional so screens without the filter still work. */
@@ -86,6 +89,15 @@ export default function FiltersSheet(props: Props) {
       selected: props.bodyParts,
       onToggle: v => props.onBodyParts(toggle(props.bodyParts, v)),
     },
+    // Only once there's something to pick: a library with no themed videos doesn't need the group.
+    ...(props.themes && props.onThemes && catalog.themes.length ? [{
+      key: 'theme',
+      label: labels.sections.themes,
+      category: 'theme' as TagCategory,
+      items: catalog.themes.map(v => ({ value: v, label: labels.theme(v) })),
+      selected: props.themes,
+      onToggle: (v: string) => props.onThemes!(toggle(props.themes!, v)),
+    }] : []),
     {
       key: 'intensity',
       label: labels.sections.intensity,

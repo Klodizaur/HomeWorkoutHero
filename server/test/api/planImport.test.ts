@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import db from '../../src/db.js';
 import { PLAN_EXPORT_FORMAT, PLAN_EXPORT_VERSION, type ExportedPlan } from '../../src/planTransfer.js';
-import { buildTestApp, seedVideo, snapshotDatabase, twoProfiles } from '../helpers.js';
+import { buildTestApp, profileTags, seedVideo, snapshotDatabase, twoProfiles } from '../helpers.js';
 
 const exportFile = (...plans: Partial<ExportedPlan>[]) => ({
   format: PLAN_EXPORT_FORMAT,
@@ -77,16 +77,18 @@ describe('POST /api/plan/import', () => {
   it('reuses a video it already has, keeping its tags and only adding the ones it lacks', async () => {
     // Earlier imports in this file already added the plan's tags; start from hers alone.
     db.prepare(`UPDATE videos SET equipment = '["mat"]' WHERE id = 'yt-1-row'`).run();
+    db.prepare(`UPDATE profile_videos SET equipment = NULL WHERE video_id = 'yt-1-row'`).run();
     const before = db.prepare("SELECT * FROM videos WHERE external_id = 'yt-1'").all();
     expect(before).toMatchObject([{ id: 'yt-1-row', filename: 'Her title', equipment: '["mat"]', intensity: 'low' }]);
 
     const res = await users.alice.post('/api/plan/import', { file: exportFile({ name: 'Tags' }) });
     const [planId] = res.json().planIds;
 
-    // Her title and intensity stay hers; the file's "dumbbells" joins her "mat".
+    // Her title and intensity stay hers; the file's "dumbbells" joins her "mat",
+    // in her own tags: the shared row (anyone else's starting point) is untouched.
     const after = db.prepare("SELECT * FROM videos WHERE external_id = 'yt-1'").all() as any[];
-    expect(after).toHaveLength(1);
-    expect(after[0]).toEqual({ ...(before[0] as any), equipment: '["mat","dumbbells"]' });
+    expect(after).toEqual(before);
+    expect(profileTags("v.external_id = 'yt-1'", [], users.aliceId)).toMatchObject({ equipment: '["mat","dumbbells"]', intensity: 'low' });
     // The day points at the existing row; the missing local file is left out.
     const ids = JSON.parse(workoutsOf(planId)[0].video_ids);
     const newRow = db.prepare("SELECT id, description FROM videos WHERE external_id = 'yt-new'").get() as any;

@@ -250,14 +250,15 @@ if (!(db.pragma("table_info('videos')") as any[]).some((c: any) => c.name === 'l
   db.exec('ALTER TABLE videos ADD COLUMN level TEXT');
 }
 
-// Tags people add themselves, on top of the built-in lists. Shared like video
-// tags are: a video is the same video for everyone on the install.
+// Tags people add themselves, on top of the built-in lists. Each profile has
+// its own (see the migration below for installs from before that).
 db.exec(`
   CREATE TABLE IF NOT EXISTS custom_tags (
+    profile_id TEXT NOT NULL,
     kind TEXT NOT NULL,        -- 'training_type' | 'body_part' | 'equipment'
     value TEXT NOT NULL,       -- stored on videos exactly as written here
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (kind, value)
+    PRIMARY KEY (profile_id, kind, value)
   );
 `);
 
@@ -315,6 +316,13 @@ const hasCategory = planInfo.some(col => col.name === 'category');
 if (!hasCategory) {
   db.exec('ALTER TABLE workout_plans ADD COLUMN category TEXT');
 }
+// Low-impact, Stretching, Kids and Dance became built-in categories later. A plan put
+// in a custom one of the same name ("Kids") moves into the built-in one, so the
+// Plans page doesn't show two of them.
+db.exec(`
+  UPDATE workout_plans SET category = LOWER(TRIM(category))
+  WHERE LOWER(TRIM(category)) IN ('low-impact', 'stretching', 'kids', 'dance') AND category <> LOWER(TRIM(category))
+`);
 
 // Free-text note the user writes about a plan — what it's for, how it should
 // feel. Shown on the active plan's card and in the plan details view.
@@ -498,6 +506,17 @@ db.exec(`
   );
 `);
 
+// Days paused by a Take it easy break (whatever its reason: easy, unwell,
+// period) are marked, so the break can end as one, and so freezes made by hand
+// before breaks existed keep their own meaning. Breaks used to be reason 'easy'.
+{
+  const cols = db.pragma("table_info('plan_freezes')") as any[];
+  if (!cols.some((c: any) => c.name === 'is_break')) {
+    db.exec('ALTER TABLE plan_freezes ADD COLUMN is_break INTEGER NOT NULL DEFAULT 0');
+    db.exec("UPDATE plan_freezes SET is_break = 1 WHERE reason = 'easy'");
+  }
+}
+
 // --- Profiles ---------------------------------------------------------------
 //
 // Several people can share one install, each with their own plans, progress,
@@ -577,6 +596,34 @@ if (!(db.pragma("table_info('profile_videos')") as any[]).some((c: any) => c.nam
   db.exec('ALTER TABLE profile_videos ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1');
 }
 
+// Who made a YouTube video: its channel's name and link, for the "Videos by"
+// credit on a plan. NULL until known; '' once looked up and not found.
+for (const col of ['channel_name', 'channel_url']) {
+  if (!(db.pragma("table_info('videos')") as any[]).some((c: any) => c.name === col)) {
+    db.exec(`ALTER TABLE videos ADD COLUMN ${col} TEXT`);
+  }
+}
+
+// Each profile's own tags on a video. NULL means "as the video comes": the
+// shared values on the videos row, which scans and auto-tagging fill in.
+// Anything a person sets lands here, so one profile's tagging never changes
+// another's. ('' is set-to-nothing, which differs from NULL.)
+// The same for a video's description and an imported album's name: each
+// profile can word and rename its own.
+// Themes (Christmas, Halloween, a film or game a workout is built around):
+// their own JSON list, apart from training types. See tags.ts.
+if (!(db.pragma("table_info('videos')") as any[]).some((c: any) => c.name === 'themes')) {
+  db.exec('ALTER TABLE videos ADD COLUMN themes TEXT');
+}
+
+// The album an imported video sits in is each profile's own too: Bob importing a
+// playlist that shares a video with Alice's never moves it out of her album.
+for (const col of ['equipment', 'training_type', 'body_parts', 'themes', 'intensity', 'level', 'description', 'external_playlist_title', 'external_playlist_id']) {
+  if (!(db.pragma("table_info('profile_videos')") as any[]).some((c: any) => c.name === col)) {
+    db.exec(`ALTER TABLE profile_videos ADD COLUMN ${col} TEXT`);
+  }
+}
+
 for (const table of ['workout_plans', 'workout_log', 'plan_completions']) {
   const cols = db.pragma(`table_info('${table}')`) as any[];
   if (!cols.some((c: any) => c.name === 'profile_id')) {
@@ -611,6 +658,27 @@ db.transaction(() => {
     db.prepare(`UPDATE ${table} SET profile_id = ? WHERE profile_id IS NULL`).run(owner);
   }
 })();
+
+// Custom tags used to be shared by every profile on an install. Each profile
+// now has its own: everyone keeps the ones that existed, and from here on
+// adding or deleting one only changes your own list.
+if (!(db.pragma("table_info('custom_tags')") as any[]).some((c: any) => c.name === 'profile_id')) {
+  db.transaction(() => {
+    db.exec('ALTER TABLE custom_tags RENAME TO custom_tags_shared');
+    db.exec(`
+      CREATE TABLE custom_tags (
+        profile_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        value TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (profile_id, kind, value)
+      );
+      INSERT INTO custom_tags (profile_id, kind, value, created_at)
+        SELECT p.id, t.kind, t.value, t.created_at FROM profiles p CROSS JOIN custom_tags_shared t;
+      DROP TABLE custom_tags_shared;
+    `);
+  })();
+}
 
 /**
  * Make sure every video a plan uses is in its owner's library — a plan copied

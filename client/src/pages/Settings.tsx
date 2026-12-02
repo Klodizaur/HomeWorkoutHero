@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useScanStatus } from '../lib/scanStatus';
 import {
   Check, CircleCheck, Dumbbell, Folder, FolderX, Info, Loader, MonitorSmartphone, Minus, Moon, Palette, Plus, RefreshCw, Sparkles, Users, X,
 } from 'lucide-react';
@@ -12,6 +13,8 @@ import { useProfiles } from '../components/profiles/ProfileGate';
 import { avatarUrl, BackupInfo, BackupPrefs, getMyBackup, saveMyBackup, updateMyProfile, uploadMyPicture } from '../lib/profiles';
 import BackupSection from '../components/profiles/BackupSection';
 import CustomTagsSection from '../components/CustomTagsSection';
+import ActivitiesSection from '../components/ActivitiesSection';
+import CategoriesSection from '../components/CategoriesSection';
 import { PictureError, squarePicture } from '../lib/imageResize';
 import { announceSettingsSaved } from '../lib/settingsEvents';
 import { THEMES } from '../lib/themes';
@@ -440,7 +443,26 @@ export default function Settings() {
   const removeDay = () => { if (pattern.length > 1) setPattern(pattern.slice(0, -1)); };
 
   const workoutDays = pattern.filter(v => v === 1).length;
-  const scanPct = scanProgress && scanProgress.total > 0 ? (scanProgress.processed / scanProgress.total) * 100 : null;
+  // A scan of this library that's running anyway (started here before you
+  // left the page, from the Library, or by auto-scan) shows here too, with its
+  // progress, and its result once it ends.
+  const sharedScan = useScanStatus();
+  const otherScan = !scanning && Boolean(sharedScan?.active && sharedScan.mine);
+  const scanShown = scanning || otherScan;
+  const progress: ScanProgress | null = scanning ? scanProgress : otherScan && sharedScan ? sharedScan : null;
+  const scanPct = progress && progress.total > 0 ? (progress.processed / progress.total) * 100 : null;
+  const watchedScan = useRef<number | null>(null);
+  useEffect(() => {
+    if (!sharedScan?.mine) return;
+    if (sharedScan.active && !scanning) { watchedScan.current = sharedScan.id; return; }
+    if (!sharedScan.active && watchedScan.current === sharedScan.id && sharedScan.result) {
+      watchedScan.current = null;
+      const r = sharedScan.result;
+      if (r.error) setScanNote({ text: `Error: ${r.error}`, ok: false });
+      else if (r.skippedCleanup) setScanNote({ text: `${t('settings.found_videos', { count: r.count })} ${t('settings.scan_incomplete')}`, ok: false });
+      else setScanNote({ text: t('settings.found_videos', { count: r.count }), ok: true });
+    }
+  }, [sharedScan, scanning, t]);
 
   return (
     <div className="st">
@@ -486,19 +508,19 @@ export default function Settings() {
                   {canBrowseFolders && (
                     <button type="button" className="st-btn" onClick={handleBrowseDirectory}>{t('settings.browse')}</button>
                   )}
-                  <button type="button" className="st-btn st-btn--primary" onClick={handleSetDirectory} disabled={scanning}>
-                    {scanning ? <Loader size={15} className="st-spin" /> : <RefreshCw size={15} />}
-                    {scanning ? t('settings.scanning') : t('settings.scan')}
+                  <button type="button" className="st-btn st-btn--primary" onClick={handleSetDirectory} disabled={scanShown}>
+                    {scanShown ? <Loader size={15} className="st-spin" /> : <RefreshCw size={15} />}
+                    {scanShown ? t('settings.scanning') : t('settings.scan')}
                   </button>
                 </div>
               </div>
 
-              {scanning && (
+              {scanShown && (
                 <div className="st-scan">
                   <div className="st-scan-head">
                     <span>
-                      {scanProgress && scanProgress.phase === 'processing' && scanProgress.total > 0
-                        ? t('settings.scan_progress', { processed: scanProgress.processed, total: scanProgress.total })
+                      {progress && progress.phase === 'processing' && progress.total > 0
+                        ? t('settings.scan_progress', { processed: progress.processed, total: progress.total })
                         : t('settings.scan_discovering')}
                     </span>
                     {scanPct !== null && <strong>{Math.round(scanPct)}%</strong>}
@@ -508,11 +530,11 @@ export default function Settings() {
                   <div className={`rx-progress st-scan-bar${scanPct === null ? ' is-indeterminate' : ''}`}>
                     <span style={scanPct !== null ? { width: `${scanPct}%` } : undefined} />
                   </div>
-                  {scanProgress?.currentFile && <div className="st-scan-file" title={scanProgress.currentFile}>{scanProgress.currentFile}</div>}
+                  {progress?.currentFile && <div className="st-scan-file" title={progress.currentFile}>{progress.currentFile}</div>}
                 </div>
               )}
 
-              {scanNote && !scanning && (
+              {scanNote && !scanShown && (
                 <div className={`st-note ${scanNote.ok ? 'is-ok' : 'is-bad'}`}>
                   <CircleCheck size={15} />
                   {scanNote.text}
@@ -655,6 +677,8 @@ export default function Settings() {
             )}
 
             <CustomTagsSection />
+            <ActivitiesSection />
+            <CategoriesSection />
           </div>
         )}
 

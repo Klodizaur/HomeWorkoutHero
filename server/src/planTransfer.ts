@@ -28,7 +28,11 @@ import { PROFILE_VIDEOS } from './profiles.js';
 import { nanoid } from 'nanoid';
 import { parseMinutes } from './minutes.js';
 import { parsePlaceholderKind } from './placeholderKind.js';
-import { addCustomTag, isKnownTag, TagKind, VALID_INTENSITIES, VALID_LEVELS } from './tags.js';
+import { themesFromTitle } from './autoTag.js';
+import { convertTreadmill } from './tagMigrations.js';
+import { addCustomTag, findTag, isKnownTag, listCustomTags, mergeThemeLikeTypes, readVideoTags, TagKind, VALID_INTENSITIES, VALID_LEVELS, writeVideoTags } from './tags.js';
+import { activityForFile, activityFromFile } from './activities.js';
+import { cleanItems, dayItems, DayItem, itemColumns, WorkoutRow } from './dayItems.js';
 
 export const PLAN_EXPORT_FORMAT = 'homeworkouthero.plan';
 /** Every format a plan file may carry: plans exported before the app was renamed
@@ -58,9 +62,14 @@ export interface ExportedVideo {
   equipment?: string[];
   trainingType?: string[];
   bodyParts?: string[];
+  /** Christmas, Halloween, a film or game it's built around. Absent in older files. */
+  themes?: string[];
   intensity?: string | null;
   /** beginner / intermediate / advanced / all. Absent in older files. */
   level?: string | null;
+  /** External only: who made it, for credits. Absent in older files. */
+  channelName?: string | null;
+  channelUrl?: string | null;
 }
 
 export interface ExportedWorkout {
@@ -73,7 +82,24 @@ export interface ExportedWorkout {
   minutes?: number;
   /** 'activity' for a workout of its own (swimming); absent for a placeholder. */
   kind?: 'activity';
+  /** Which activity: a built-in key ('swimming'), or 'custom' with its name and icon. Absent in older files. */
+  activity?: string;
+  activityLabel?: string;
+  activityIcon?: string;
+  /** An activity alongside a video day's videos: its text (its minutes and activity as above). */
+  activityName?: string;
+  /**
+   * The day in order: videos by their place in `videos`, and its activities and
+   * placeholders with their text, minutes, activity and tags. Absent in older
+   * files, which the fields above describe instead (and still do, for older apps).
+   */
+  items?: ExportedItem[];
 }
+
+export type ExportedItem =
+  | { type: 'video'; index: number }
+  | { type: 'activity' | 'placeholder'; key?: string; text: string; minutes?: number; activity?: string; activityLabel?: string; activityIcon?: string;
+      tags?: { trainingType?: string[]; bodyParts?: string[]; equipment?: string[]; intensity?: string | null } };
 
 export interface ExportedPlan {
   name: string;
@@ -187,6 +213,7 @@ function toExportedVideo(row: any): ExportedVideo {
     equipment: parseJsonArray(row.equipment),
     trainingType: parseJsonArray(row.training_type),
     bodyParts: parseJsonArray(row.body_parts),
+    ...(parseJsonArray(row.themes).length ? { themes: parseJsonArray(row.themes) } : {}),
     intensity: row.intensity ?? null,
     ...(row.level ? { level: row.level } : {}),
   };
@@ -199,6 +226,7 @@ function toExportedVideo(row: any): ExportedVideo {
     externalUrl: row.external_url ?? null,
     externalPlaylistId: row.external_playlist_id ?? null,
     externalPlaylistTitle: row.external_playlist_title ?? null,
+    ...(row.channel_name ? { channelName: row.channel_name, ...(row.channel_url ? { channelUrl: row.channel_url } : {}) } : {}),
     ...shared,
   };
 }
@@ -219,7 +247,9 @@ export function exportPlans(profileId: string, planIds: string[] | null, appVers
       const row = rowStmt.get(id) as any;
       if (!row) return undefined;
       const own = pathStmt.get(profileId, id) as { relative_path: string } | undefined;
-      return own ? { ...row, relative_path: own.relative_path } : row;
+      // Tags as the exporting profile has them.
+      const tags = readVideoTags(profileId, id);
+      return { ...row, ...(tags || {}), ...(own ? { relative_path: own.relative_path } : {}) };
     },
   };
 
@@ -230,7 +260,7 @@ export function exportPlans(profileId: string, planIds: string[] | null, appVers
     appVersion,
     plans: plans.map(plan => {
       const workouts = db.prepare(
-        'SELECT name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC'
+        'SELECT id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items FROM workouts WHERE plan_id = ? ORDER BY sequence_order ASC'
       ).all(plan.id) as any[];
 
       return {
@@ -245,13 +275,17 @@ export function exportPlans(profileId: string, planIds: string[] | null, appVers
           sequenceOrder: w.sequence_order,
           ...(w.placeholder ? { placeholder: true } : {}),
           ...(w.placeholder && w.placeholder_minutes ? { minutes: w.placeholder_minutes } : {}),
-          ...(w.placeholder && w.placeholder_kind === 'activity' ? { kind: 'activity' as const } : {}),
+          ...(w.placeholder && w.placeholder_kind === 'activity' ? { kind: 'activity' as const, ...activityForFile(w.activity ?? null) } : {}),
+          ...(!w.placeholder && w.activity_name
+            ? { activityName: w.activity_name, ...(w.placeholder_minutes ? { minutes: w.placeholder_minutes } : {}), ...activityForFile(w.activity ?? null) }
+            : {}),
           // A video ID that no longer resolves is dropped rather than exported
           // as a dangling reference — the plan already renders without it.
           videos: parseJsonArray(w.video_ids)
             .map(id => videoStmt.get(id))
             .filter(Boolean)
             .map(toExportedVideo),
+          ...itemsForFile(w, id => Boolean(videoStmt.get(id))),
         })),
       };
     }),
@@ -428,7 +462,7 @@ const MAX_NEW_TAGS_PER_IMPORT = 60;
  * tags as they are (matched without regard to case, so "dance" is "Dance"),
  * unknown ones added as custom tags. Values that can't be tags are dropped.
  */
-function tagNormaliser() {
+function tagNormaliser(profileId: string) {
   let added = 0;
   return (kind: TagKind, values: unknown): string[] => {
     if (!Array.isArray(values)) return [];
@@ -437,13 +471,13 @@ function tagNormaliser() {
       if (typeof raw !== 'string' || !raw.trim()) continue;
       const clean = raw.replace(/\s+/g, ' ').trim();
       let value: string | null = null;
-      if (isKnownTag(kind, raw)) value = raw;
+      if (isKnownTag(kind, raw, profileId)) value = raw;
       else if (added < MAX_NEW_TAGS_PER_IMPORT) {
         try {
           // addCustomTag answers with an existing tag when only case or spacing
           // differs; only a value it stored as-is is a new tag.
-          const existed = isKnownTag(kind, clean);
-          value = addCustomTag(kind, clean);
+          const existed = isKnownTag(kind, clean, profileId);
+          value = addCustomTag(profileId, kind, clean);
           if (!existed && value === clean) added++;
         } catch { /* too long or otherwise not a tag: leave it out */ }
       }
@@ -478,38 +512,66 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
   const insertVideo = db.prepare(`
     INSERT INTO videos
       (id, filename, filepath, relative_path, duration_seconds, description,
-       equipment, training_type, body_parts, intensity, level,
-       source, external_id, external_url, external_playlist_id, external_playlist_title)
-    VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       equipment, training_type, body_parts, themes, intensity, level,
+       source, external_id, external_url, external_playlist_id, external_playlist_title, channel_name, channel_url)
+    VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  // A video the importer already has keeps what it has; the plan only fills gaps.
-  const readTags = db.prepare('SELECT equipment, training_type, body_parts, intensity, level FROM videos WHERE id = ?');
-  const writeTags = db.prepare('UPDATE videos SET equipment = ?, training_type = ?, body_parts = ?, intensity = ?, level = ? WHERE id = ?');
-  const normalise = tagNormaliser();
+  // A video the importer already has keeps what it has; the plan only fills
+  // gaps, in the importer's own tags (other profiles' stay as they are).
+  const normalise = tagNormaliser(profileId);
+  // A file from before themes existed (or from someone who never moved theirs)
+  // can list a theme as a training type — "Shrek", "Christmas". If it's a
+  // theme here and not a training type, it arrives as a theme, so importing
+  // never brings back a training type the importer already moved.
+  const ownThemes = listCustomTags(profileId).theme;
+  const splitTypes = (ref: ExportedVideo) => {
+    const types: unknown[] = [];
+    const themes: unknown[] = Array.isArray(ref.themes) ? [...ref.themes] : [];
+    for (const v of Array.isArray(ref.trainingType) ? ref.trainingType : []) {
+      const asTheme = findTag('theme', v, profileId);
+      if (asTheme && !findTag('training_type', v, profileId)) themes.push(asTheme);
+      else types.push(v);
+    }
+    // And what the title says: "Christmas workout", or one of the importer's own ("Shrek").
+    for (const t of themesFromTitle(ref.title || '', ownThemes)) if (!themes.includes(t)) themes.push(t);
+    return { types, themes };
+  };
+  // A file from before Treadmill became equipment only: converted the same way (see tagMigrations.ts).
+  const converted = (ref: ExportedVideo) => {
+    const types = splitTypes(ref).types.filter((v): v is string => typeof v === 'string');
+    const equipment = Array.isArray(ref.equipment) ? ref.equipment.filter((v): v is string => typeof v === 'string') : [];
+    return convertTreadmill(types, equipment) ?? { types, equipment };
+  };
   const tagsOf = (ref: ExportedVideo) => ({
-    equipment: normalise('equipment', ref.equipment),
-    trainingType: normalise('training_type', ref.trainingType),
+    equipment: normalise('equipment', converted(ref).equipment),
+    trainingType: normalise('training_type', converted(ref).types),
     bodyParts: normalise('body_part', ref.bodyParts),
+    themes: normalise('theme', splitTypes(ref).themes),
     intensity: oneOf(VALID_INTENSITIES, ref.intensity),
     level: oneOf(VALID_LEVELS, ref.level),
   });
   const addMissingTags = (videoId: string, ref: ExportedVideo) => {
-    const row = readTags.get(videoId) as { equipment: string | null; training_type: string | null; body_parts: string | null; intensity: string | null; level: string | null } | undefined;
+    const row = readVideoTags(profileId, videoId);
     if (!row) return;
     const theirs = tagsOf(ref);
     const merge = (mine: string[], extra: string[]) => [...mine, ...extra.filter(v => !mine.includes(v))];
-    const mine = { equipment: parseList(row.equipment), trainingType: parseList(row.training_type), bodyParts: parseList(row.body_parts) };
+    const mine = { equipment: parseList(row.equipment), trainingType: parseList(row.training_type), bodyParts: parseList(row.body_parts), themes: parseList(row.themes) };
     const next = {
       equipment: merge(mine.equipment, theirs.equipment),
       trainingType: merge(mine.trainingType, theirs.trainingType),
       bodyParts: merge(mine.bodyParts, theirs.bodyParts),
+      themes: merge(mine.themes, theirs.themes),
       intensity: row.intensity || theirs.intensity || null,
       level: row.level || theirs.level || null,
     };
     const changed = next.equipment.length !== mine.equipment.length || next.trainingType.length !== mine.trainingType.length
-      || next.bodyParts.length !== mine.bodyParts.length || next.intensity !== (row.intensity || null) || next.level !== (row.level || null);
+      || next.bodyParts.length !== mine.bodyParts.length || next.themes.length !== mine.themes.length || next.intensity !== (row.intensity || null) || next.level !== (row.level || null);
     if (changed) {
-      writeTags.run(JSON.stringify(next.equipment), JSON.stringify(next.trainingType), JSON.stringify(next.bodyParts), next.intensity, next.level, videoId);
+      writeVideoTags(profileId, videoId, {
+        equipment: JSON.stringify(next.equipment), training_type: JSON.stringify(next.trainingType), body_parts: JSON.stringify(next.bodyParts),
+        themes: JSON.stringify(next.themes),
+        intensity: next.intensity ?? '', level: next.level ?? '',
+      });
     }
   };
   const insertPlan = db.prepare(`
@@ -523,7 +585,7 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
      ON CONFLICT(profile_id, video_id) DO UPDATE SET in_library = 1`
   );
   const insertWorkout = db.prepare(
-    'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO workouts (id, plan_id, name, sequence_order, video_ids, placeholder, placeholder_minutes, placeholder_kind, activity, activity_name, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
 
   db.transaction(() => {
@@ -552,8 +614,8 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
           const resolved = resolveVideo(profileId, ref);
           if (resolved.existingId) {
             ids.push(resolved.existingId);
-            addMissingTags(resolved.existingId, ref);
             if ((ref.source || 'local') !== 'local') addToLibrary.run(profileId, resolved.existingId);
+            addMissingTags(resolved.existingId, ref);
             continue;
           }
           if (!resolved.creatable) continue; // a local file this machine hasn't got
@@ -568,17 +630,35 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
             JSON.stringify(tags.equipment),
             JSON.stringify(tags.trainingType),
             JSON.stringify(tags.bodyParts),
+            JSON.stringify(tags.themes),
             tags.intensity,
             tags.level,
             ref.source,
             ref.externalId ?? null,
             ref.externalUrl ?? null,
             ref.externalPlaylistId ?? null,
-            ref.externalPlaylistTitle ?? null
+            ref.externalPlaylistTitle ?? null,
+            typeof ref.channelName === 'string' && ref.channelName.trim() ? ref.channelName.trim().slice(0, 120) : null,
+            typeof ref.channelUrl === 'string' && /^https:\/\/(www\.)?youtube\.com\//.test(ref.channelUrl) ? ref.channelUrl : null
           );
           addToLibrary.run(profileId, videoId);
           ids.push(videoId);
         }
+        // A file that lists the day's items: stored as such (videos, activities and
+        // placeholders in order, with their tags; your own activities added here).
+        if (Array.isArray(workout.items)) {
+          const items = itemsFromFile(workout.items, ids, normalise, profileId);
+          if (items.length > 0) {
+            const cols = itemColumns(items, workout.name);
+            insertWorkout.run(nanoid(), planId, cols.name, typeof workout.sequenceOrder === 'number' ? workout.sequenceOrder : index,
+              JSON.stringify(cols.videoIds), cols.placeholder, cols.minutes, cols.kind, cols.activity, null, cols.items);
+            return;
+          }
+        }
+        // An activity alongside the videos (not on text-only days, whose text is their name).
+        const sideName = workout.placeholder !== true && typeof workout.activityName === 'string' && workout.activityName.trim()
+          ? workout.activityName.trim().slice(0, 200)
+          : null;
         insertWorkout.run(
           nanoid(),
           planId,
@@ -586,12 +666,65 @@ export function importPlans(profileId: string, file: PlanExportFile): { reports:
           typeof workout.sequenceOrder === 'number' ? workout.sequenceOrder : index,
           JSON.stringify(ids),
           workout.placeholder === true ? 1 : 0,
-          workout.placeholder === true ? parseMinutes(workout.minutes) : null,
-          workout.placeholder === true ? parsePlaceholderKind(workout.kind) : null
+          workout.placeholder === true || sideName ? parseMinutes(workout.minutes) : null,
+          workout.placeholder === true ? parsePlaceholderKind(workout.kind) : null,
+          // The activity comes along; a custom one is added to this install's list.
+          (workout.placeholder === true && parsePlaceholderKind(workout.kind) === 'activity') || sideName ? activityFromFile(workout, profileId) : null,
+          sideName,
+          null
         );
       });
     });
   })();
 
+  // Anything the file brought in as a training type that's a theme here joins the theme.
+  mergeThemeLikeTypes(profileId);
   return { reports, planIds };
+}
+
+/**
+ * A day's items for the file: only when it has any beyond its videos. Videos
+ * are referred to by their place among the videos exported (missing ones are
+ * left out of both), activities and placeholders written out in full.
+ */
+function itemsForFile(w: WorkoutRow, exists: (id: string) => boolean): { items?: ExportedItem[] } {
+  const all = dayItems(w);
+  if (!all.some(i => i.type !== 'video')) return {};
+  const out: ExportedItem[] = [];
+  let index = 0;
+  for (const it of all) {
+    if (it.type === 'video') { if (exists(it.id)) out.push({ type: 'video', index: index++ }); continue; }
+    out.push({
+      type: it.type, key: it.key, text: it.text,
+      ...(it.minutes ? { minutes: it.minutes } : {}),
+      ...(it.type === 'activity' ? activityForFile(it.activity) : {}),
+      tags: it.tags,
+    });
+  }
+  return { items: out };
+}
+
+/** Back from a file: videos by their place among the day's imported videos, tags made this install's own. */
+function itemsFromFile(raw: unknown[], videoIds: string[], normalise: ReturnType<typeof tagNormaliser>, profileId: string): DayItem[] {
+  const cleaned = raw.slice(0, 40).flatMap((it: any): unknown[] => {
+    if (it?.type === 'video') {
+      const id = Number.isInteger(it.index) ? videoIds[it.index] : undefined;
+      return id ? [{ type: 'video', id }] : [];
+    }
+    if (it?.type !== 'activity' && it?.type !== 'placeholder') return [];
+    return [{
+      type: it.type, key: it.key, text: it.text, minutes: it.minutes,
+      activity: it.type === 'activity' ? activityFromFile(it, profileId) : null,
+      tags: {
+        trainingType: normalise('training_type', it.tags?.trainingType),
+        bodyParts: normalise('body_part', it.tags?.bodyParts),
+        equipment: normalise('equipment', it.tags?.equipment),
+        intensity: typeof it.tags?.intensity === 'string' ? it.tags.intensity : null,
+      },
+    }];
+  });
+  // Videos the file listed but the items didn't place go at the end, as before.
+  const placed = new Set(raw.slice(0, 40).filter((it: any) => it?.type === 'video' && Number.isInteger(it.index)).map((it: any) => it.index as number));
+  videoIds.forEach((id, i) => { if (!placed.has(i)) cleaned.push({ type: 'video', id }); });
+  return cleanItems(cleaned, parseMinutes, v => (typeof v === 'string' ? v : null));
 }

@@ -349,3 +349,15 @@ export function EquipmentIcon({ id, size = 18 }: { id: string; size?: number }) 
     </span>
   );
 }
+
+/**
+ * Picking equipment the way people mean it: "No equipment" clears any kit
+ * already picked (a mat stays: it's what you do bodyweight work on), and
+ * picking a piece of kit takes "No equipment" off again.
+ */
+export function pickEquipment(prev: string[], next: string[]): string[] {
+  const added = next.filter(v => !prev.includes(v));
+  if (added.includes('no_equipment')) return next.filter(v => v === 'no_equipment' || v === 'mat');
+  if (added.some(v => v !== 'mat' && v !== 'no_equipment')) return next.filter(v => v !== 'no_equipment');
+  return next;
+}

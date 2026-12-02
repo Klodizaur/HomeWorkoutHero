@@ -19,6 +19,18 @@ const LEVEL_NAMES: Record<string, string> = {
   all: 'All levels',
 };
 
+const THEME_NAMES: Record<string, string> = {
+  christmas: 'Christmas',
+  halloween: 'Halloween',
+  easter: 'Easter',
+  valentines: "Valentine's Day",
+  new_year: 'New Year',
+  summer: 'Summer',
+  winter: 'Winter',
+  movies: 'Movies & cartoons',
+  video_games: 'Video games',
+};
+
 const TYPE_GROUP_NAMES: Record<string, string> = {
   type: 'Workout type',
   part: 'Session part',
@@ -34,6 +46,9 @@ export function useMetaLabels() {
       t(`metadata.training_type.${value}`, { defaultValue: value }),
     bodyPart: (value: string) =>
       t(`metadata.body_part.${value}`, { defaultValue: prettyLabel(value) }),
+    // Built-in themes are ids; one a profile added is shown as typed.
+    theme: (value: string) =>
+      t(`metadata.theme.${value}`, { defaultValue: THEME_NAMES[value] ?? value }),
     intensity: (value: string) =>
       t(`metadata.intensity.${value}`, { defaultValue: prettyLabel(value) }),
     level: (value: string) =>
@@ -45,6 +60,7 @@ export function useMetaLabels() {
       equipment: t('metadata.sections.equipment', { defaultValue: 'Equipment' }),
       trainingType: t('metadata.sections.training_type', { defaultValue: 'Training Type' }),
       bodyParts: t('metadata.sections.body_parts', { defaultValue: 'Body Parts' }),
+      themes: t('metadata.sections.themes', { defaultValue: 'Theme' }),
       intensity: t('metadata.sections.intensity', { defaultValue: 'Intensity' }),
       level: t('metadata.sections.level', { defaultValue: 'Level' }),
     },

@@ -28,6 +28,13 @@ export interface ScheduleDay {
     minutes?: number | null;
     /** What a text day is: videos still to come, or an activity of its own. */
     kind?: 'placeholder' | 'activity' | null;
+    /** Which activity (swimming…), for its icon. */
+    activity?: string | null;
+    /**
+     * The day in order: videos (by their place in `videos`), and its activities
+     * and placeholders, each ticked on its own (`part`; null ticks the whole day).
+     */
+    items?: ScheduleItem[];
     videos: ScheduleVideo[];
     isCompleted?: boolean;
     videosCompletedCount: number;
@@ -37,6 +44,8 @@ export interface ScheduleDay {
    *  deferred to the next open workout day (isWorkoutDay/workout above are
    *  already null in that case), pushing the rest of the schedule back. */
   frozen: FreezeReason | null;
+  /** Paused by a Take it easy break (its reason is `frozen`), not frozen by hand. */
+  breakDay?: boolean;
 }
 
 /** One active plan's schedule. Two plans can be active at once (main + extra). */
@@ -164,3 +173,31 @@ export function workoutState(plan: PlanSchedule, day: ScheduleDay, today: string
 /** The next workout day of a plan after `date`, or null. */
 export const nextWorkoutAfter = (plan: PlanSchedule, date: string): string | null =>
   plan.schedule.find(d => d.date > date && d.isWorkoutDay)?.date ?? null;
+
+/** One thing on a day: a video (by its place in the day's videos), or an activity or placeholder. */
+export type ScheduleItem =
+  | { type: 'video'; videoIndex: number }
+  | ScheduleTextItem;
+export interface ScheduleTextItem {
+  type: 'activity' | 'placeholder';
+  key: string;
+  text: string;
+  minutes: number | null;
+  activity: string | null;
+  part: string | null;
+  isCompleted: boolean;
+}
+
+/** A day's activities and placeholders, in order. */
+export const textItemsOf = (workout: ScheduleDay['workout']): ScheduleTextItem[] =>
+  (workout?.items || []).filter((i): i is ScheduleTextItem => i.type !== 'video');
+
+/** A day's items in order; for a schedule from before items, just its videos. */
+export const itemsOf = (workout: ScheduleDay['workout']): ScheduleItem[] => {
+  if (!workout) return [];
+  if (workout.items?.length) return workout.items;
+  if (workout.placeholder) {
+    return [{ type: workout.kind === 'activity' ? 'activity' : 'placeholder', key: 'day', text: workout.name, minutes: workout.minutes ?? null, activity: workout.activity ?? null, part: null, isCompleted: Boolean(workout.isCompleted) }];
+  }
+  return workout.videos.map((_, i) => ({ type: 'video' as const, videoIndex: i }));
+};

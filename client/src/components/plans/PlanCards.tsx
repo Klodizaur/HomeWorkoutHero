@@ -1,8 +1,11 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, Folder, Heart, HardDriveUpload, Image as ImageIcon, Leaf, MoreHorizontal, Pencil, Play, Plus, Snowflake, Trash2, WifiOff, X } from 'lucide-react';
+import { Eye, Folder, Heart, HardDriveUpload, Image as ImageIcon, MoreHorizontal, RefreshCw, Pause, Pencil, Play, Plus, Snowflake, Trash2, WifiOff, X, Check } from 'lucide-react';
 import { isTv } from '../../lib/tv';
 import { CompletedBadge } from '../library/LibraryCards';
+import PausedIcon from '../PausedIcon';
+import '../../styles/collage.css';
+import '../../styles/selection.css';
 
 /** What a card needs to know about a plan, already resolved by the page. */
 export interface PlanCardData {
@@ -17,14 +20,33 @@ export interface PlanCardData {
   favorite: boolean;
   /** Times the whole plan has been finished. */
   completions: number;
+  /** The plan's first few video pictures: its cover as a collage when it has no picture of its own. */
+  thumbs?: string[];
+}
+
+/** A cover made of a plan's video pictures, like a playlist's: up to four, side by side. */
+export function CoverCollage({ thumbs, className = '' }: { thumbs: string[]; className?: string }) {
+  const shown = thumbs.slice(0, 4);
+  return (
+    <span className={`pl-collage is-${shown.length} ${className}`}>
+      {shown.map(src => <img key={src} src={src} alt="" loading="lazy" />)}
+    </span>
+  );
 }
 
 function PlanCover({ plan, className, onFavorite }: { plan: PlanCardData; className: string; onFavorite?: () => void }) {
   const { t } = useTranslation();
+  // A cover picture that's gone (its file deleted or lost): the plan shows its
+  // video collage instead, as if it never had one, rather than a broken image.
+  const [coverGone, setCoverGone] = useState(false);
+  useEffect(() => setCoverGone(false), [plan.cover]);
+  const cover = coverGone ? null : plan.cover;
   return (
-    <div className={`${className} pl-cover${plan.cover ? '' : ' pl-cover--empty'}`}>
-      {plan.cover ? (
-        <img src={plan.cover} alt="" className={plan.blur ? 'is-blurred' : undefined} />
+    <div className={`${className} pl-cover${cover || plan.thumbs?.length ? '' : ' pl-cover--empty'}`}>
+      {cover ? (
+        <img src={cover} alt="" className={plan.blur ? 'is-blurred' : undefined} onError={() => setCoverGone(true)} />
+      ) : plan.thumbs?.length ? (
+        <CoverCollage thumbs={plan.thumbs} />
       ) : (
         <img src="/logo.png" alt="" className="pl-cover-logo" />
       )}
@@ -136,7 +158,7 @@ export interface ActivePlanCardProps {
   slot: 'main' | 'extra';
   category: string | null;
   frozen: boolean;
-  /** Paused by Take it easy rather than frozen by hand. */
+  /** Paused by Take it easy (its own card sits beside this one) rather than frozen by hand. */
   easy?: boolean;
   /** Offered on the main plan: a few lighter days (TakeItEasySheet). */
   onTakeItEasy?: () => void;
@@ -159,7 +181,7 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
 
   return (
     <div
-      className="rx-card pl-active"
+      className={`rx-card pl-active${props.easy ? ' is-paused' : ''}`}
       role="button"
       tabIndex={0}
       onClick={props.onOpen}
@@ -171,23 +193,19 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
       }}
     >
       <div className="pl-active-media">
-        <PlanCover plan={plan} className={`pl-active-cover${frozen ? ' is-frozen' : ''}`} onFavorite={props.onFavorite} />
+        {/* Paused for a break, the whole card greys out instead (see .pl-active.is-paused). */}
+        <PlanCover plan={plan} className={`pl-active-cover${frozen && !props.easy ? ' is-frozen' : ''}`} onFavorite={props.onFavorite} />
         <div className="pl-pills">
           <span className={`pl-pill pl-pill--${props.slot}`}>
             {t(props.slot === 'extra' ? 'plans.slot_extra' : 'plans.slot_main')}
           </span>
           {props.category && <span className="pl-pill pl-pill--dark">{props.category}</span>}
-          {frozen && (props.easy ? (
-            <span className="pl-pill pl-pill--easy">
-              <Leaf size={12} />
-              {t('easy.slot')}
-            </span>
-          ) : (
+          {frozen && (
             <span className="pl-pill pl-pill--frozen">
-              <Snowflake size={12} />
-              {t('plans.frozen')}
+              {props.easy ? <Pause size={12} /> : <Snowflake size={12} />}
+              {t(props.easy ? 'easy.paused_pill' : 'plans.frozen')}
             </span>
-          ))}
+          )}
         </div>
         {/* Cover and backup need files from the computer, so there's no menu on the
             TV, where selecting the card opens the plan anyway. */}
@@ -196,7 +214,6 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
             className="pl-menu--cover"
             items={[
               { label: t('plans.view_plan'), icon: <Eye size={16} />, run: props.onOpen },
-              ...(props.onTakeItEasy ? [{ label: t('easy.entry'), icon: <Leaf size={16} />, run: props.onTakeItEasy }] : []),
               { label: t('plans.change_cover'), icon: <ImageIcon size={16} />, run: props.onChangeCover },
               { label: t('plans.backup_plan'), icon: <HardDriveUpload size={16} />, run: props.onBackup },
             ]}
@@ -226,12 +243,95 @@ export function ActivePlanCard(props: ActivePlanCardProps) {
               {t('plans.edit')}
             </button>
           )}
-          <button type="button" className="pl-soft-btn" disabled={props.freezeBusy} onClick={props.onFreeze}>
-            {frozen ? <Play size={15} /> : <Snowflake size={15} />}
-            {frozen ? t(props.easy ? 'easy.back' : 'plans.resume') : t('plans.freeze')}
-          </button>
+          {/* Frozen by hand (before breaks existed): it can still be resumed here.
+              Otherwise a few days off are a break, from Swap days, which also
+              covers unwell and period. Paused by a break, its own card has the way back. */}
+          {frozen && !props.easy ? (
+            <button type="button" className="pl-soft-btn" disabled={props.freezeBusy} onClick={props.onFreeze}>
+              <Play size={15} />
+              {t('plans.resume')}
+            </button>
+          ) : !frozen && props.onTakeItEasy ? (
+            <button type="button" className="pl-soft-btn pl-swap-btn" onClick={props.onTakeItEasy}>
+              <RefreshCw size={15} />
+              {t('easy.swap_go')}
+            </button>
+          ) : null}
           <button type="button" className="pl-soft-btn pl-soft-btn--danger" onClick={props.onDeactivate}>
             {t('plans.deactivate')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A Take it easy break, as its own card beside the plan it pauses: what fills
+ * the days (or just rest), how far in you are, when the plan picks up, and the
+ * way back.
+ */
+export function BreakPlanCard(props: {
+  name: string | null;
+  /** Why: 'easy', 'unwell' or 'period'. */
+  reason?: string;
+  cover: string | null;
+  day: number;
+  days: number;
+  start: string;
+  until: string;
+  resumes: string;
+  mainName: string;
+  done: number;
+  total: number;
+  busy: boolean;
+  formatDate: (iso: string) => string;
+  onOpen?: () => void;
+  onEnd: () => void;
+}) {
+  const { t } = useTranslation();
+  const running = props.day >= 1;
+  return (
+    <div
+      className="rx-card pl-active pl-break"
+      role={props.onOpen ? 'button' : undefined}
+      tabIndex={props.onOpen ? 0 : undefined}
+      onClick={props.onOpen}
+      onKeyDown={props.onOpen ? e => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); props.onOpen!(); }
+      } : undefined}
+    >
+      <div className="pl-active-media">
+        <div className={`pl-active-cover pl-cover pl-break-cover${props.cover ? '' : ' is-rest'}`}>
+          {props.cover ? <img src={props.cover} alt="" /> : <PausedIcon reason={props.reason ?? 'easy'} size={40} />}
+        </div>
+        <div className="pl-pills">
+          <span className="pl-pill pl-pill--easy"><PausedIcon reason={props.reason ?? 'easy'} size={12} />{t(`easy.reason_${props.reason ?? 'easy'}`)}</span>
+        </div>
+      </div>
+      <div className="pl-active-body">
+        <div className="pl-active-name">{props.name ?? t(`easy.rest_${props.reason ?? 'easy'}`)}</div>
+        <div className="pl-active-meta">
+          <strong>{running
+            ? t('easy.break_running', { day: props.day, days: props.days, date: props.formatDate(props.until) })
+            : t('easy.break_soon', { date: props.formatDate(props.start), count: props.days })}</strong>
+        </div>
+        <div className="pl-break-resume">{t('easy.resumes', { plan: props.mainName, date: props.formatDate(props.resumes) })}</div>
+        <div className="pl-break-track" aria-hidden="true">
+          {Array.from({ length: props.days }, (_, i) => (
+            <i key={i} className={i + 1 < props.day ? 'is-past' : i + 1 === props.day ? 'is-now' : ''} />
+          ))}
+        </div>
+        {props.total > 0 && (
+          <div className="pl-active-progress">
+            <div className="rx-progress pl-break-progress"><span style={{ width: `${(props.done / props.total) * 100}%` }} /></div>
+            <span>{t('plans.progress_done', { done: props.done, total: props.total })}</span>
+          </div>
+        )}
+        <div className="pl-active-actions" onClick={e => e.stopPropagation()}>
+          <button type="button" className="pl-soft-btn pl-break-end" disabled={props.busy} onClick={props.onEnd}>
+            <Play size={15} />
+            {t(running ? 'easy.back' : 'easy.back_soon')}
           </button>
         </div>
       </div>
@@ -277,6 +377,10 @@ export function EmptySlot({ slot, onDismiss, onAdd }: { slot: 'main' | 'extra'; 
 
 export interface PlanCardProps {
   plan: PlanCardData;
+  /** Picking plans (the Plans page's Select): a tap picks instead of opening. */
+  selecting?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
   onOpen: () => void;
   onStart: () => void;
   onEdit: () => void;
@@ -286,23 +390,37 @@ export interface PlanCardProps {
   onDelete: () => void;
 }
 
-export function PlanCard({ plan, onOpen, onStart, onEdit, onChangeCover, onBackup, onFavorite, onDelete }: PlanCardProps) {
+export function PlanCard({ plan, onOpen, onStart, onEdit, onChangeCover, onBackup, onFavorite, onDelete, selecting, selected, onSelect }: PlanCardProps) {
   const { t } = useTranslation();
+  const tap = selecting && onSelect ? onSelect : onOpen;
 
   return (
     <div
-      className="rx-card pl-card"
+      className={`rx-card pl-card${selected ? ' is-selected' : ''}`}
       role="button"
       tabIndex={0}
-      onClick={onOpen}
+      aria-pressed={selecting ? Boolean(selected) : undefined}
+      data-sel-id={onSelect ? plan.id : undefined}
+      onClick={tap}
       onKeyDown={e => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          onOpen();
+          tap();
         }
       }}
     >
-      <PlanCover plan={plan} className="pl-card-cover" onFavorite={onFavorite} />
+      <PlanCover plan={plan} className="pl-card-cover" onFavorite={selecting ? undefined : onFavorite} />
+      {onSelect && (
+        <button
+          type="button"
+          className={`lib-check pl-check${selected ? ' is-on' : ''}`}
+          aria-pressed={Boolean(selected)}
+          aria-label={t(selected ? 'plans.select_off' : 'plans.select_on', { name: plan.name })}
+          onClick={e => { e.stopPropagation(); onSelect(); }}
+        >
+          <Check size={15} strokeWidth={3} />
+        </button>
+      )}
 
       <div className="pl-card-body">
         <div className="pl-card-top">

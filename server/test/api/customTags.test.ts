@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import db, { FIRST_PROFILE_ID } from '../../src/db.js';
-import { as, buildTestApp, seedVideo } from '../helpers.js';
+import { as, buildTestApp, profileTags, seedVideo } from '../helpers.js';
 
 /**
  * Tags people add themselves sit beside the built-in ones: they can be put on
@@ -13,8 +13,7 @@ let app: FastifyInstance;
 let cookie: string;
 let alice: ReturnType<typeof as>;
 
-const tagsOf = (id: string) =>
-  db.prepare('SELECT training_type, body_parts, equipment, level FROM videos WHERE id = ?').get(id) as Record<string, string | null>;
+const tagsOf = (id: string) => profileTags('v.id = ?', [id]) as Record<string, string | null>;
 
 const removeTag = (kind: string, value: string) =>
   app.inject({ method: 'DELETE', url: '/api/library/tags', payload: { kind, value }, headers: { cookie } });
@@ -77,7 +76,7 @@ describe('custom tags', () => {
     expect(tagsOf('v1').level).toBe('beginner');
   });
 
-  it('deleting a tag takes it off every video', async () => {
+  it("deleting a tag takes it off every one of the profile's videos", async () => {
     db.prepare(`UPDATE videos SET training_type = '["Salsa"]' WHERE id = 'v2'`).run();
     const res = await removeTag('training_type', 'Salsa');
     expect(res.statusCode).toBe(200);
