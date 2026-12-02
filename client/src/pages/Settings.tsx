@@ -773,7 +773,7 @@ export default function Settings() {
           <div className="st-stack">
             <section className="st-card st-about-logo">
               <img src="/logo.png" alt="" />
-              <div className="st-about-name">HOMEWORKOUTHERO</div>
+              <div className="st-about-name">HOME<span className="rx-brand-workout">WORKOUT</span>HERO</div>
               <div className="st-about-version">{t('about.version')} {appVersion || '—'}</div>
             </section>
 
