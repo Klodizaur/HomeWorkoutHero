@@ -112,6 +112,10 @@
 
 .rx-brand-workout { color: var(--t-logo-workout, #6B2410); }
 
+/* HERO is the shortest word, so at the same size it reads smaller than HOME
+   above it. 1.13em makes it exactly as wide as HOME. */
+.rx-brand-text > span:last-child { font-size: 1.13em; }
+
 .rx-nav-links {
   display: flex;
   gap: 4px;
