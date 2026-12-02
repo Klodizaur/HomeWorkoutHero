@@ -221,7 +221,10 @@ select.st-input { padding: 0 12px; cursor: pointer; }
 /* About */
 .st-about-logo { align-items: center; gap: 10px; padding: 28px; text-align: center; }
 .st-about-logo img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--t-tint); }
-.st-about-name { font-size: 18px; font-weight: 700; letter-spacing: 0.06em; color: var(--t-accent); }
+/* The logo's font and colours, like the logo in the header: HOME and HERO in
+   the brand orange, WORKOUT via .rx-brand-workout (shell.css), which follows
+   the theme. One weight only, so 400: bolder would fake a bold over it. */
+.st-about-name { font-family: 'HWH Display', 'DM Sans', system-ui, sans-serif; font-size: 20px; font-weight: 400; letter-spacing: 0.04em; color: #F08A4B; }
 .st-about-version { font-size: 13px; color: var(--t-ink-muted); }
 .st-about-item + .st-about-item { padding-top: 14px; border-top: 1px solid var(--t-border); }
 .st-about-item h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--t-ink-muted); }

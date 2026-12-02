@@ -6,6 +6,20 @@
  * still on the old design keep their styles until they are migrated.
  */
 
+/* The logo font, the same file as the website's headings: Lilita One with
+   Polish glyphs added, under the SIL OFL (public/fonts/lilita-ofl.txt). It is
+   bundled, not loaded from the web, so the logo looks the same offline, on
+   phones and on the TV. block: the logo waits the moment it takes to load
+   (preloaded in index.html, read from this machine) rather than flashing
+   DM Sans first. */
+@font-face {
+  font-family: 'HWH Display';
+  src: url('/fonts/hwh-display-regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+
 .rx {
   /* #root is a flex container from the old stylesheet, so the shell has to
      claim the row or it shrinks to its content width. */
@@ -87,14 +101,21 @@
 .rx-brand-text {
   display: flex;
   flex-direction: column;
-  font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-weight: 900;
-  font-size: clamp(12px, 3.2vw, 15px);
-  line-height: 0.95;
-  letter-spacing: 0.04em;
+  font-family: 'HWH Display', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* 400: the font has one weight. Asking for bolder would make the browser
+     smear a fake bold over it. */
+  font-weight: 400;
+  font-size: clamp(13px, 3.2vw, 15px);
+  line-height: 0.92;
+  letter-spacing: 0.03em;
 }
 
 .rx-brand-workout { color: var(--t-logo-workout, #6B2410); }
+
+/* HERO is the shortest word, so at the same size it reads smaller than HOME
+   above it; 1.06em evens it out by eye (1.13em, exactly as wide as HOME,
+   looked too big). */
+.rx-brand-text > span:last-child { font-size: 1.06em; }
 
 .rx-nav-links {
   display: flex;
@@ -133,7 +154,7 @@
 @media (min-width: 768px) and (max-width: 1099px) {
   .rx-nav { gap: 8px; padding: 8px 8px 8px 12px; }
   .rx-brand img { width: 36px; height: 36px; }
-  .rx-brand-text { font-size: 12px; }
+  .rx-brand-text { font-size: 13px; }
   .rx-nav-links { gap: 2px; }
   .rx-nav-links a { padding: 8px 9px; font-size: 14px; }
 }
@@ -172,7 +193,7 @@
 /* A smaller logo than on desktop, so it has room above and below in the bar. */
 .rx-mobile-head .rx-brand { flex: 1; gap: 8px; }
 .rx-mobile-head .rx-brand img { width: 36px; height: 36px; }
-.rx-mobile-head .rx-brand-text { font-size: 12px; }
+.rx-mobile-head .rx-brand-text { font-size: 13px; }
 
 .rx-head-icon {
   width: 40px;
