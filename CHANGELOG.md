@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.4.0] - 2026-12-02
 
-The biggest update yet: a library of free, ready-made plans, plans for the season, YouTube albums that keep themselves up to date, themes, smarter tags, mood tracking and a Home you can arrange yourself. Updating keeps all your plans, videos and progress.
+The biggest update yet: a library of free, ready-made plans, plans for the season, YouTube albums you can refresh any time, themes, smarter tags, mood tracking and a Home you can arrange yourself. Updating keeps all your plans, videos and progress.
 
 ### Added
 
