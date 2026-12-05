@@ -54,6 +54,19 @@ html[data-tv] .pv-tv-still img { width: 100%; height: 100%; object-fit: cover; o
 html[data-tv]:not(.tv-player) .pv-ctrls .pv-primary { display: none; }
 html[data-tv]:not(.tv-player) .pv-today .pv-today-cta.pv-desk-only { display: flex; }
 
+/* YouTube: nothing of ours may sit over its player. Full screen is the top
+   bar, the video, our controls and "up next" sharing the screen, the video
+   taking whatever is left. */
+html.tv-player .pv-screen.is-yt {
+  display: flex; flex-direction: column; gap: 12px;
+  height: 100vh; padding: 16px 24px; box-sizing: border-box;
+}
+html.tv-player .pv-screen.is-yt .pv-theater { flex: 1; min-height: 0; height: auto; }
+html[data-tv] .pv-bar.is-strip { padding: 14px 20px; }
+html[data-tv] .pv-upnext.is-strip { max-width: none; }
+/* Out of full screen, YouTube's paused frame is hidden behind the still, not covered by it. */
+html[data-tv]:not(.tv-player) .pv-theater .player-youtube { visibility: hidden; }
+
 /* Readable from the sofa: bigger type and targets than a mouse needs. */
 html[data-tv] .pv-top { padding: 20px 24px 40px; }
 html[data-tv] .pv-top-title { font-size: 22px; }
@@ -91,6 +104,9 @@ html[data-tv] .pv-top .pv-round:focus::after {
 }
 /* Buttons at the right end label leftwards, so the label stays on screen. */
 html[data-tv] .pv-grow ~ button[aria-label]:focus::after { left: auto; right: 0; transform: none; }
+/* Under a YouTube video, a button's label stays in the bar (over the scrubber),
+   not over the picture. */
+html[data-tv] .pv-bar.is-strip .pv-ctrls button[aria-label]:focus::after { bottom: calc(100% + 4px); }
 html[data-tv] .pv-top .pv-round { position: relative; }
 html[data-tv] .pv-top .pv-round:focus::after { bottom: auto; top: calc(100% + 12px); }
 
