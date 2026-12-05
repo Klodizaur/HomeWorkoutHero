@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Heart, Library, Search } from 'lucide-react';
 import { FreePlan, PlanCover, QuickAddButton } from './FreePlansLibrary';
+import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
 import Modal, { CloseButton } from '../modal/Modal';
 import '../../styles/plans.css';
 
@@ -51,12 +52,12 @@ export default function QuickPlanPicker({ plans, onPick, onClose, onOpenFree, on
     return () => { cancelled = true; };
   }, [onOpenFree]);
   const lang = i18n.language?.startsWith('pl') ? 'pl' : 'en';
-  // Ones not added yet, newest first; matching the search too, when there is one.
-  const freeShown = useMemo(() => free
+  // Ones not added yet, in the app's language first, then newest first; matching the search too, when there is one.
+  const freeShown = useMemo(() => inLanguageFirst(free
     .filter(p => !p.ownPlanId)
     .filter(p => !needle || [p.name, p.summary.en, p.summary.pl].some(s => s?.toLowerCase().includes(needle)))
-    .sort((a, b) => (b.added || '').localeCompare(a.added || ''))
-    .slice(0, FREE_SIZE), [free, needle]);
+    .sort((a, b) => (b.added || '').localeCompare(a.added || '')), appLangCode(i18n.language))
+    .slice(0, FREE_SIZE), [free, needle, i18n.language]);
 
   const sections = useMemo(() => {
     if (needle) {

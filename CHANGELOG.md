@@ -63,6 +63,7 @@ The biggest update yet: a library of free, ready-made plans, plans for the seaso
 - The empty Extra plan card opens a quick picker (favourites, recent, search) and can be closed.
 - The Log counts minutes for entries without a video in Breakdown's total time.
 - **The guide in your language**: with the app in Polish, Home and Settings open the Polish guide.
+- **Free plans in your language first**: Recently added, the plans suggested for an empty slot and Swap days lead with plans in the app's language, and the Free plans library opens filtered to it (one tap on the chip to see every language, or add another under Filters).
 - **Support in Settings**: Settings › About has a Support section with the guide and the support email, support@homeworkouthero.com.
 
 ### Fixed
