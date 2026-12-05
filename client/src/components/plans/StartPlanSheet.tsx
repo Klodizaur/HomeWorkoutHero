@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { CirclePlus, Star, X } from 'lucide-react';
-import { PlanCardData } from './PlanCards';
+import { PlanCardData, PlanThumb, planThumbEmpty } from './PlanCards';
 
 export type Slot = 'main' | 'extra';
 
@@ -55,8 +55,8 @@ export default function StartPlanSheet({ plan, occupied, defaultSlot, defaultDat
       <div className="pl-sheet" role="dialog" aria-modal="true">
         <div className="pl-sheet-grab" />
         <div className="pl-sheet-head">
-          <div className={`pl-sheet-thumb${plan.cover ? '' : ' is-empty'}`}>
-            <img src={plan.cover || '/logo.png'} alt="" />
+          <div className={`pl-sheet-thumb${planThumbEmpty(plan.cover, plan.thumbs) ? ' is-empty' : ''}`}>
+            <PlanThumb cover={plan.cover} blur={plan.blur} thumbs={plan.thumbs} />
           </div>
           <div className="pl-sheet-title">
             <div className="pl-sheet-eyebrow">{t('plans.start_plan_caps')}</div>

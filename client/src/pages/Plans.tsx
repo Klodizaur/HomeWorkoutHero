@@ -20,7 +20,7 @@ import ImportPlanModal from '../components/ImportPlanModal';
 import { FreezeReason } from '../lib/freeze';
 import { localDateString, useToday } from '../lib/dates';
 import { confirmDialog } from '../lib/confirm';
-import { ActivePlanCard, BreakPlanCard, EmptySlot, PlanCard, PlanCardData, PlanFolderCard } from '../components/plans/PlanCards';
+import { ActivePlanCard, BreakPlanCard, EmptySlot, PlanCard, PlanCardData, PlanFolderCard, scheduleThumbs } from '../components/plans/PlanCards';
 import PlanSelectionBar, { MoveToCategoryModal } from '../components/plans/PlanSelectionBar';
 import { useSelection } from '../lib/selection';
 import { useDragSelect } from '../lib/dragSelect';
@@ -1082,8 +1082,8 @@ export default function Plans() {
               key="break"
               name={easyInfo.planName}
               reason={easyInfo.reason}
-              cover={breakSchedule?.backgroundImage
-                ?? (() => { const th = days.flatMap(d => d.workout?.videos || []).find(v => v.thumbnail)?.thumbnail; return th ? `/thumbnails/${th}` : null; })()}
+              cover={breakSchedule?.backgroundImage ?? null}
+              thumbs={scheduleThumbs(breakSchedule?.schedule)}
               day={easyInfo.day}
               days={easyInfo.days}
               start={easyInfo.start}
@@ -1151,9 +1151,10 @@ export default function Plans() {
   const folderCover = (group: { plans: Plan[] }) => {
     const withCover = group.plans.find(p => p.background_image && !p.background_blur)
       ?? group.plans.find(p => p.background_image);
-    return withCover
-      ? { cover: resolveBackgroundUrl(withCover.background_image), blur: Boolean(withCover.background_blur) }
-      : { cover: null, blur: false };
+    if (withCover) return { cover: resolveBackgroundUrl(withCover.background_image), blur: Boolean(withCover.background_blur) };
+    // None has a picture of its own: the first plan's video collage, as on its card.
+    const withThumbs = group.plans.find(p => p.preview_thumbs?.length);
+    return { cover: null, blur: false, thumbs: (withThumbs?.preview_thumbs || []).map(p => `/thumbnails/${p}`) };
   };
   const visibleGroups = planGroups
     .filter(g => categoryFilter === ALL || (g.key || UNCATEGORIZED_KEY) === categoryFilter)
@@ -1452,6 +1453,7 @@ export default function Plans() {
             name: p.name,
             cover: resolveBackgroundUrl(p.background_image),
             blur: Boolean(p.background_blur),
+            thumbs: (p.preview_thumbs || []).map(path => `/thumbnails/${path}`),
             workoutCount: p.workout_count ?? 0,
             favorite: p.is_favorite === 1,
             addedAt: p.uploaded_at,

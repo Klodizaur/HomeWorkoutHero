@@ -8,6 +8,7 @@ import WeekView from '../components/calendar/WeekView';
 import GridView from '../components/calendar/GridView';
 import DayDetails from '../components/calendar/DayDetails';
 import { PlanSchedule, unionDates } from '../components/calendar/calendarModel';
+import { PlanThumb, planThumbEmpty, scheduleThumbs } from '../components/plans/PlanCards';
 import '../styles/calendar.css';
 import { calendarSlotKey, EasyInfo } from '../lib/takeItEasy';
 import TakeItEasySheet from '../components/TakeItEasySheet';
@@ -176,6 +177,7 @@ export default function Calendar() {
                 onClick={() => setPlanFilter(plan.planId)}
                 slot={plan.slot}
                 image={plan.backgroundImage}
+                thumbs={scheduleThumbs(plan.schedule)}
                 name={plan.planName}
               />
             ))}
@@ -254,15 +256,15 @@ export default function Calendar() {
 type CalendarViewKey = 'tape' | 'week' | 'grid';
 
 /** A plan filter chip: the plan's cover, its MAIN/EXTRA badge and its name. */
-function PlanChip({ selected, onClick, eyebrow, slot, image, name }: {
-  selected: boolean; onClick: () => void; eyebrow?: string; slot?: 'main' | 'extra' | 'break'; image?: string | null; name: string;
+function PlanChip({ selected, onClick, eyebrow, slot, image, thumbs, name }: {
+  selected: boolean; onClick: () => void; eyebrow?: string; slot?: 'main' | 'extra' | 'break'; image?: string | null; thumbs?: string[]; name: string;
 }) {
   const { t } = useTranslation();
   return (
     <button type="button" className={`cal-chip${selected ? ' is-on' : ''}${slot ? ' has-img' : ''}`} onClick={onClick} aria-pressed={selected}>
       {slot && (
-        <span className={`cal-chip-img${image ? '' : ' is-empty'}`}>
-          <img src={image || '/logo.png'} alt="" />
+        <span className={`cal-chip-img${planThumbEmpty(image, thumbs) ? ' is-empty' : ''}`}>
+          <PlanThumb cover={image} thumbs={thumbs} />
         </span>
       )}
       <span className="cal-chip-text">

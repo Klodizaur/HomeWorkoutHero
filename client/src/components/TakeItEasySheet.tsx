@@ -9,6 +9,7 @@ import { localToday } from '../lib/takeItEasy';
 import { BREAK_REASONS, BreakReason } from '../lib/freeze';
 import PausedIcon from './PausedIcon';
 import { appLangCode, inLanguageFirst } from '../lib/planLanguage';
+import { PlanThumb } from './plans/PlanCards';
 import '../styles/take-it-easy.css';
 
 /**
@@ -25,8 +26,8 @@ const OWN_SHOWN = 4;
 
 type Source =
   | { kind: 'rest' }
-  | { kind: 'own'; id: string; name: string; cover: string | null }
-  | { kind: 'free'; slug: string; name: string; cover: string | null; ownPlanId: string | null; easy: boolean };
+  | { kind: 'own'; id: string; name: string; cover: string | null; thumbs: string[] }
+  | { kind: 'free'; slug: string; name: string; cover: string | null; thumbs: string[]; ownPlanId: string | null; easy: boolean };
 
 interface PreviewDay { name: string; placeholder: boolean; kind: string | null; activity?: string | null; videos: number }
 
@@ -67,13 +68,13 @@ export default function TakeItEasySheet({ mainPlanId, mainPlanName, extraPlanNam
       // Favourites first, then newest (the list's own order).
       const usable = (all || []).filter(p => p.id !== mainPlanId && p.workout_count !== 0);
       setOwnPlans([...usable.filter(p => p.is_favorite), ...usable.filter(p => !p.is_favorite)]
-        .map(p => ({ kind: 'own' as const, id: p.id, name: p.name, cover: p.background_image || null })));
+        .map(p => ({ kind: 'own' as const, id: p.id, name: p.name, cover: p.background_image || null, thumbs: ((p.preview_thumbs || []) as string[]).map(path => `/thumbnails/${path}`) })));
     }).catch(() => {});
     // Only gentle, low-impact free plans (marked easy in the library): that's what these days are for. Offline is fine: the section just isn't there.
     fetch('/api/free-plans').then(r => (r.ok ? r.json() : { plans: [] })).then(data => {
       // Plans in the app's language first.
       const all = inLanguageFirst((data.plans || []) as any[], appLangCode(i18n.language))
-        .map(p => ({ kind: 'free' as const, slug: p.slug, name: p.name, cover: p.coverUrl || (p.preview?.[0] ? `https://i.ytimg.com/vi/${p.preview[0]}/mqdefault.jpg` : null), ownPlanId: p.ownPlanId ?? null, easy: Boolean(p.easy) }));
+        .map(p => ({ kind: 'free' as const, slug: p.slug, name: p.name, cover: p.coverUrl || null, thumbs: ((p.preview || []) as string[]).slice(0, 4).map(id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`), ownPlanId: p.ownPlanId ?? null, easy: Boolean(p.easy) }));
       setFreePlans(all.filter(p => p.easy));
     }).catch(() => {});
     fetch('/api/settings').then(r => r.json()).then(s => {
@@ -240,7 +241,7 @@ export default function TakeItEasySheet({ mainPlanId, mainPlanName, extraPlanNam
                       <span className="tie-opt-art">
                         {item.kind === 'rest'
                           ? <Moon size={20} />
-                          : item.cover ? <img src={item.cover} alt="" loading="lazy" /> : <Leaf size={20} />}
+                          : <PlanThumb cover={item.cover} thumbs={item.thumbs} fallback={<Leaf size={20} />} />}
                       </span>
                       <span className="tie-opt-text">
                         <span className="tie-opt-name">{item.kind === 'rest' ? t('easy.just_rest') : item.name}</span>

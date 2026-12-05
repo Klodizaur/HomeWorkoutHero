@@ -4,3 +4,5 @@
 .pl-collage.is-2 { grid-template-columns: 1fr 1fr; }
 .pl-collage.is-3, .pl-collage.is-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .pl-collage.is-3 img:first-child { grid-row: span 2; }
+/* PlanThumb: the collage filling a small picture spot (a chip, a list row, a sheet). */
+.pl-thumb-fill { position: relative; display: block; width: 100%; height: 100%; }
