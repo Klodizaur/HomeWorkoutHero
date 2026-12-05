@@ -1,0 +1,14 @@
+name: Retag v2.4.0
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  retag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git tag -f v2.4.0 700793e73c566c8a9ab22db3121b737714db2951
+          git push -f origin v2.4.0
