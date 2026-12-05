@@ -64,7 +64,7 @@ const focusRestSkipOnTv = (el: HTMLElement | null) => {
   }
   requestAnimationFrame(() => {
     if (document.activeElement && document.activeElement !== document.body) return;
-    document.querySelector<HTMLElement>('.pv-theater [data-tv-default]')?.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>('.pv-stage [data-tv-default]')?.focus({ preventScroll: true });
   });
 };
 
@@ -474,14 +474,15 @@ export default function Player() {
   const restingRef = useRef(false);
   restingRef.current = restLeft !== null;
   const showIdle = (value: boolean) => { idleRef.current = value; setIdle(value); };
-  // TV mode is always full screen and has no pointer, so the controls hide
-  // there too — for YouTube as well, whose frame no longer swallows anything.
+  // TV mode is always full screen and has no pointer, so the controls over a
+  // local video hide there too. A YouTube video's controls sit under it, beside
+  // the picture rather than over it, so they stay.
   const playingRef = useRef(false);
   playingRef.current = playing;
   const wake = () => {
     showIdle(false);
     window.clearTimeout(idleTimer.current);
-    if (isTv ? !tvFull : !isFullscreen || isExternal) return;
+    if (isExternal || (isTv ? !tvFull : !isFullscreen)) return;
     idleTimer.current = window.setTimeout(() => {
       const paused = isExternal ? !playingRef.current : videoRef.current?.paused;
       if (overControls.current || restingRef.current || paused) return;
@@ -638,7 +639,7 @@ export default function Player() {
   useEffect(() => {
     if (!isTv) return;
     if (!tvFullMounted.current) { tvFullMounted.current = true; return; }
-    if (tvFull) requestAnimationFrame(() => document.querySelector<HTMLElement>('.pv-theater [data-tv-default]')?.focus({ preventScroll: true }));
+    if (tvFull) requestAnimationFrame(() => document.querySelector<HTMLElement>('.pv-stage [data-tv-default]')?.focus({ preventScroll: true }));
   }, [tvFull]);
   useEffect(() => {
     if (!isTv || tvFull) return;
@@ -880,10 +881,11 @@ export default function Player() {
     </span>
   );
 
-  // YouTube's rules don't allow anything of ours in front of its player, so off
-  // the TV (where our own controls drive it) the top bar and the up-next card
-  // sit above and below the video instead of over it.
-  const strip = isYouTube && !isTv;
+  // YouTube's rules don't allow anything of ours in front of its player, so the
+  // top bar and the up-next card sit above and below the video instead of over
+  // it — and on the TV, our controls too, in a bar under the picture.
+  const strip = isYouTube;
+  const barUnder = isYouTube && isTv;
   const topBar = (
     <div className={`pv-top${strip ? ' is-strip' : ''}`} onPointerEnter={() => { overControls.current = true; }} onPointerLeave={() => { overControls.current = false; }}>
         <button type="button" className="pv-round" onClick={() => navigate(-1)} aria-label={t('player.close')} title={t('player.close')}>
@@ -935,174 +937,181 @@ export default function Player() {
     </div>
   );
 
+  // Our controls: over a local video, or under a YouTube one on the TV.
+  const controlsBar = (
+    <div className={`pv-bar${barUnder ? ' is-strip' : ''}`} data-player-ui onPointerEnter={() => { overControls.current = true; }} onPointerLeave={() => { overControls.current = false; }}>
+      <div
+        className="pv-scrub"
+        role="slider"
+        tabIndex={0}
+        aria-label={t('player.seek')}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(time)}
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); onScrub(e); }}
+        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) onScrub(e); }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(time + 5); }
+          if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(time - 5); }
+        }}
+      >
+        <div className="pv-scrub-track">
+          <div className="pv-scrub-fill" style={{ width: `${pct}%` }} />
+          <div className="pv-scrub-knob" style={{ left: `${pct}%` }} />
+        </div>
+      </div>
+      <div className="pv-ctrls">
+        <button type="button" onClick={togglePlay} aria-label={t(playing ? 'player.pause' : 'player.play')} {...(isTv ? { 'data-tv-default': '' } : {})}>
+          {playing ? <Pause size={22} /> : <Play size={22} />}
+        </button>
+        <button type="button" onClick={() => seekTo(time - 10)} aria-label={t('player.back_10')}><RotateCcw size={18} /></button>
+        <button type="button" onClick={() => seekTo(time + 10)} aria-label={t('player.forward_10')}><RotateCw size={18} /></button>
+        {/* On the TV the workout's videos are a button press away, not a scroll. */}
+        {isTv && prevStep && (
+          <button type="button" onClick={() => goToStep(prevStep.id)} aria-label={t('player.tv_previous_part', { n: partIndex })}><SkipBack size={18} /></button>
+        )}
+        {isTv && nextStep && (
+          <button type="button" onClick={() => goToStep(nextStep.id)} aria-label={t('player.tv_next_part', { n: partIndex + 2 })}><SkipForward size={18} /></button>
+        )}
+        <span className="pv-clock">{clock(time)} / {clock(duration)}</span>
+        <span className="pv-grow" />
+        {/* On the TV, finishing a part is a button on the controls, not a scroll away. */}
+        {isTv && primaryButton}
+        <button type="button" className="pv-speed" onClick={cycleSpeed} aria-label={t('player.speed')}>{rate}×</button>
+        {!isTv && <div className="pv-vol pv-desk">
+          <button type="button" onClick={toggleMute} aria-label={t(silent ? 'player.unmute' : 'player.mute')}>
+            {silent ? <VolumeX size={18} /> : volume < 0.5 ? <Volume1 size={18} /> : <Volume2 size={18} />}
+          </button>
+          <input
+            type="range"
+            className="pv-vol-slider"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            aria-label={t('player.volume')}
+            style={{ ['--pv-fill' as string]: `${(muted ? 0 : volume) * 100}%` }}
+            onChange={e => changeVolume(Number(e.target.value))}
+          />
+        </div>}
+        {isTv && !tvFull && (
+          <button type="button" className="pv-tv-full" onClick={() => setTvFull(true)} aria-label={t('player.fullscreen_enter')}>
+            <Maximize size={18} />
+          </button>
+        )}
+        {fullscreenAvailable && !isTv && (
+          <button type="button" onClick={toggleFullscreen} aria-label={t(isFullscreen ? 'player.fullscreen_exit' : 'player.fullscreen_enter')}>
+            {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="pv-page">
       <div className="pv-stage">
-        {strip && topBar}
-        <div
-          className={`pv-theater${idle ? ' is-idle' : ''}${restLeft !== null ? ' is-resting' : ''}`}
-          ref={theaterRef}
-          onDoubleClick={toggleFullscreen}
-          onPointerDownCapture={() => { wasIdleOnPress.current = idleRef.current; }}
-          onPointerMove={wake}
-          onPointerDown={wake}
-        >
-          {isExternal ? (
-            externalId ? (
-              <YouTubeEmbed
-                externalId={externalId}
-                onEnded={handleEnded}
-                onReady={player => { ytPlayerRef.current = player; }}
-                onError={reason => { setErrorReason(reason); setError(t(`player.youtube_error_${reason}`)); }}
-                ownControls={isTv}
-              />
+        {/* The screen's worth: on the TV, full screen is this block, sized to fit (tv.css). */}
+        <div className={`pv-screen${barUnder ? ' is-yt' : ''}`}>
+          {strip && topBar}
+          <div
+            className={`pv-theater${idle ? ' is-idle' : ''}${restLeft !== null ? ' is-resting' : ''}`}
+            ref={theaterRef}
+            onDoubleClick={toggleFullscreen}
+            onPointerDownCapture={() => { wasIdleOnPress.current = idleRef.current; }}
+            onPointerMove={wake}
+            onPointerDown={wake}
+          >
+            {isExternal ? (
+              externalId ? (
+                <YouTubeEmbed
+                  externalId={externalId}
+                  onEnded={handleEnded}
+                  onReady={player => { ytPlayerRef.current = player; }}
+                  onError={reason => { setErrorReason(reason); setError(t(`player.youtube_error_${reason}`)); }}
+                  keepFocusOut={isTv}
+                />
+              ) : (
+                <div className="player-youtube-error">{t('player.youtube_error_unavailable')}</div>
+              )
             ) : (
-              <div className="player-youtube-error">{t('player.youtube_error_unavailable')}</div>
-            )
-          ) : (
-            <video
-              ref={videoRef}
-              src={videoUrl}
-              autoPlay
-              muted={muted}
-              /* Without this an iPhone hijacks playback into the system player the
-                 moment it starts, so the theater and its overlays never appear. */
-              playsInline
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onTimeUpdate={e => setTime(e.currentTarget.currentTime)}
-              onLoadedMetadata={e => {
-                setDuration(e.currentTarget.duration || 0);
-                // A new source resets the speed, so the chosen one is put back.
-                e.currentTarget.playbackRate = rate;
-                e.currentTarget.volume = volume;
-              }}
-              onEnded={handleEnded}
-              onError={() => setError('Could not play this video. The file may be missing or use an unsupported format.')}
-            />
-          )}
-          {ownControls && (
-            <div
-              className="pv-hit"
-              onClick={() => {
-                // A tap that only woke the controls shouldn't also pause the video.
-                if (wasIdleOnPress.current) { wasIdleOnPress.current = false; return; }
-                togglePlay();
-              }}
-            />
-          )}
-
-          {!strip && topBar}
-
-          {/* TV, out of full screen: a still instead of the (paused, unshowable) video. */}
-          {isTv && !tvFull && (
-            <div className="pv-tv-still">
-              {video?.thumbnail_path ? <img src={`/thumbnails/${video.thumbnail_path}`} alt="" /> : null}
-            </div>
-          )}
-
-          {ownControls && !playing && restLeft === null && !showUpNext && (
-            <button type="button" className="pv-bigplay" onClick={togglePlay} aria-label={t('player.play')}>
-              <Play size={32} />
-            </button>
-          )}
-
-          {restLeft !== null && (
-            <div className="pv-rest" data-player-ui>
-              {/* Announced once when the rest starts. The visible clock is hidden
-                  from assistive tech so it isn't read out every second. */}
-              <span className="sr-only" role="status">
-                {passesDone < loops
-                  ? t('player.rest_announce_loop', { current: passesDone + 1, total: loops })
-                  : t('player.rest_announce_video')}
-              </span>
-              <span aria-hidden="true" className="pv-rest-label">{t('player.rest_heading')}</span>
-              <span aria-hidden="true" className="pv-rest-time">{formatRest(restLeft)}</span>
-              <span aria-hidden="true" className="pv-rest-next">
-                {passesDone < loops
-                  ? t('player.rest_next_loop', { current: passesDone + 1, total: loops })
-                  : t('player.rest_next_video')}
-              </span>
-              <button type="button" className="pv-rest-skip" onClick={endRest} ref={focusRestSkipOnTv}>
-                <SkipForward size={15} />{t('player.rest_skip')}
-              </button>
-            </div>
-          )}
-
-          {!strip && upNext}
-
-          {ownControls && (
-            <div className="pv-bar" data-player-ui onPointerEnter={() => { overControls.current = true; }} onPointerLeave={() => { overControls.current = false; }}>
-              <div
-                className="pv-scrub"
-                role="slider"
-                tabIndex={0}
-                aria-label={t('player.seek')}
-                aria-valuemin={0}
-                aria-valuemax={Math.round(duration)}
-                aria-valuenow={Math.round(time)}
-                onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); onScrub(e); }}
-                onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) onScrub(e); }}
-                onKeyDown={e => {
-                  if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(time + 5); }
-                  if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(time - 5); }
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                autoPlay
+                muted={muted}
+                /* Without this an iPhone hijacks playback into the system player the
+                   moment it starts, so the theater and its overlays never appear. */
+                playsInline
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onTimeUpdate={e => setTime(e.currentTarget.currentTime)}
+                onLoadedMetadata={e => {
+                  setDuration(e.currentTarget.duration || 0);
+                  // A new source resets the speed, so the chosen one is put back.
+                  e.currentTarget.playbackRate = rate;
+                  e.currentTarget.volume = volume;
                 }}
-              >
-                <div className="pv-scrub-track">
-                  <div className="pv-scrub-fill" style={{ width: `${pct}%` }} />
-                  <div className="pv-scrub-knob" style={{ left: `${pct}%` }} />
-                </div>
-              </div>
-              <div className="pv-ctrls">
-                <button type="button" onClick={togglePlay} aria-label={t(playing ? 'player.pause' : 'player.play')} {...(isTv ? { 'data-tv-default': '' } : {})}>
-                  {playing ? <Pause size={22} /> : <Play size={22} />}
-                </button>
-                <button type="button" onClick={() => seekTo(time - 10)} aria-label={t('player.back_10')}><RotateCcw size={18} /></button>
-                <button type="button" onClick={() => seekTo(time + 10)} aria-label={t('player.forward_10')}><RotateCw size={18} /></button>
-                {/* On the TV the workout's videos are a button press away, not a scroll. */}
-                {isTv && prevStep && (
-                  <button type="button" onClick={() => goToStep(prevStep.id)} aria-label={t('player.tv_previous_part', { n: partIndex })}><SkipBack size={18} /></button>
-                )}
-                {isTv && nextStep && (
-                  <button type="button" onClick={() => goToStep(nextStep.id)} aria-label={t('player.tv_next_part', { n: partIndex + 2 })}><SkipForward size={18} /></button>
-                )}
-                <span className="pv-clock">{clock(time)} / {clock(duration)}</span>
-                <span className="pv-grow" />
-                {/* On the TV, finishing a part is a button on the controls, not a scroll away. */}
-                {isTv && primaryButton}
-                <button type="button" className="pv-speed" onClick={cycleSpeed} aria-label={t('player.speed')}>{rate}×</button>
-                {!isTv && <div className="pv-vol pv-desk">
-                  <button type="button" onClick={toggleMute} aria-label={t(silent ? 'player.unmute' : 'player.mute')}>
-                    {silent ? <VolumeX size={18} /> : volume < 0.5 ? <Volume1 size={18} /> : <Volume2 size={18} />}
-                  </button>
-                  <input
-                    type="range"
-                    className="pv-vol-slider"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={muted ? 0 : volume}
-                    aria-label={t('player.volume')}
-                    style={{ ['--pv-fill' as string]: `${(muted ? 0 : volume) * 100}%` }}
-                    onChange={e => changeVolume(Number(e.target.value))}
-                  />
-                </div>}
-                {isTv && !tvFull && (
-                  <button type="button" className="pv-tv-full" onClick={() => setTvFull(true)} aria-label={t('player.fullscreen_enter')}>
-                    <Maximize size={18} />
-                  </button>
-                )}
-                {fullscreenAvailable && !isTv && (
-                  <button type="button" onClick={toggleFullscreen} aria-label={t(isFullscreen ? 'player.fullscreen_exit' : 'player.fullscreen_enter')}>
-                    {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+                onEnded={handleEnded}
+                onError={() => setError('Could not play this video. The file may be missing or use an unsupported format.')}
+              />
+            )}
+            {!isYouTube && (
+              <div
+                className="pv-hit"
+                onClick={() => {
+                  // A tap that only woke the controls shouldn't also pause the video.
+                  if (wasIdleOnPress.current) { wasIdleOnPress.current = false; return; }
+                  togglePlay();
+                }}
+              />
+            )}
 
-        {strip && upNext}
+            {!strip && topBar}
+
+            {/* TV, out of full screen: a still instead of the (paused, unshowable) video. */}
+            {isTv && !tvFull && (
+              <div className="pv-tv-still">
+                {video?.thumbnail_path ? <img src={`/thumbnails/${video.thumbnail_path}`} alt="" /> : null}
+              </div>
+            )}
+
+            {!isYouTube && !playing && restLeft === null && !showUpNext && (
+              <button type="button" className="pv-bigplay" onClick={togglePlay} aria-label={t('player.play')}>
+                <Play size={32} />
+              </button>
+            )}
+
+            {restLeft !== null && (
+              <div className="pv-rest" data-player-ui>
+                {/* Announced once when the rest starts. The visible clock is hidden
+                    from assistive tech so it isn't read out every second. */}
+                <span className="sr-only" role="status">
+                  {passesDone < loops
+                    ? t('player.rest_announce_loop', { current: passesDone + 1, total: loops })
+                    : t('player.rest_announce_video')}
+                </span>
+                <span aria-hidden="true" className="pv-rest-label">{t('player.rest_heading')}</span>
+                <span aria-hidden="true" className="pv-rest-time">{formatRest(restLeft)}</span>
+                <span aria-hidden="true" className="pv-rest-next">
+                  {passesDone < loops
+                    ? t('player.rest_next_loop', { current: passesDone + 1, total: loops })
+                    : t('player.rest_next_video')}
+                </span>
+                <button type="button" className="pv-rest-skip" onClick={endRest} ref={focusRestSkipOnTv}>
+                  <SkipForward size={15} />{t('player.rest_skip')}
+                </button>
+              </div>
+            )}
+
+            {!strip && upNext}
+
+            {ownControls && !barUnder && controlsBar}
+          </div>
+
+          {ownControls && barUnder && controlsBar}
+          {strip && upNext}
+        </div>
 
         <h1 className="pv-mobile-title">{title}</h1>
 

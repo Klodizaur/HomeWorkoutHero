@@ -199,6 +199,22 @@
 .pv-upnext.is-strip button { background: var(--t-btn); color: var(--t-on-btn); }
 .pv-upnext.is-strip .pv-upnext-x { position: static; order: 1; width: 32px; height: 32px; padding: 0; background: transparent; color: var(--t-ink-muted); box-shadow: none; }
 .pv-upnext.is-strip .pv-upnext-x:hover { background: var(--t-tint); transform: none; }
+/* The video and what sits around it. No box of its own, except on the TV with
+   YouTube, where it is sized to the screen (tv.css). */
+.pv-screen { display: contents; }
+/* Our controls under a YouTube video (the TV): a bar of their own on the page,
+   not a shade over the picture. */
+.pv-bar.is-strip {
+  position: static; z-index: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--t-border); border-radius: var(--t-r-card);
+  background: var(--t-surface); color: var(--t-ink);
+}
+.pv-bar.is-strip .pv-ctrls button { color: var(--t-ink); }
+.pv-bar.is-strip .pv-ctrls button:hover { background: var(--t-tint); }
+.pv-bar.is-strip .pv-ctrls .pv-speed { background: var(--t-tint); }
+.pv-bar.is-strip .pv-scrub-track { background: var(--t-tint); }
+.pv-bar.is-strip .pv-scrub-knob { background: var(--t-accent); }
 /* Resting: the paused video is hidden rather than covered by the countdown. */
 .pv-theater.is-resting .player-youtube { visibility: hidden; }
 .pv-upnext img, .pv-upnext-blank { width: 96px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 11px; flex-shrink: 0; background: #F3DCC7; }
