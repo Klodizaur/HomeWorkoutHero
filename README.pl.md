@@ -1,262 +1,156 @@
 🇬🇧 English: [README.md](README.md)
 
 <p align="center">
-  <img src="client/public/logo.png" alt="HomeWorkoutHero Logo" width="120"/>
+  <img src="client/public/logo.png" alt="Logo HomeWorkoutHero" width="120"/>
 </p>
-<h1 align="center">HomeWorkoutHero - Open Source Self-Hosted Home Video Workout Planner</h1>
+<h1 align="center">HomeWorkoutHero</h1>
+<p align="center"><b>Twoje filmy, twój plan, twoje tempo.</b><br/>Darmowy planer domowych treningów, który działa na twoim komputerze.</p>
 
-![Panel HomeWorkoutHero](./screenshots/dashboard_orange.jpg)
-Samodzielnie hostowana lokalna aplikacja do zarządzania własnymi planami treningowymi z elastycznymi schematami harmonogramów opartymi na Twojej własnej kolekcji wideo.
+<p align="center">
+  <a href="https://homeworkouthero.com">Strona</a> ·
+  <a href="https://github.com/Klodizaur/HomeWorkoutHero/releases">Pobierz</a> ·
+  <a href="https://bigdeckit.gitbook.io/homeworkouthero-pl">Poradnik</a> ·
+  <a href="https://bigdeckit.gitbook.io/homeworkouthero">Guide (EN)</a>
+</p>
 
-HomeWorkoutHero to osobiste narzędzie do planowania treningów stworzone z myślą o organizowaniu i śledzeniu rutyn treningowych przy użyciu kolekcji własnych materiałów wideo. W przeciwieństwie do sztywnych, tygodniowych harmonogramów, HomeWorkoutHero pozwala definiować własne schematy treningowe dopasowane do Twojego stylu życia — niezależnie od tego, czy jest to 3 dni treningu i 1 dzień przerwy, czy dowolny inny układ.
+![Ekran główny HomeWorkoutHero](./screenshots/pl/home.jpg)
 
-- **Strona internetowa**: [homeworkouthero.com](https://homeworkouthero.com) — staram się ją aktualizować na bieżąco, to najprostszy sposób, żeby zobaczyć, jak to działa
-- **Pobieranie**: pobierz najnowszy instalator macOS `.dmg` lub Windows `.exe` ze strony [Releases](https://github.com/Klodizaur/HomeWorkoutHero/releases). Nie potrzebujesz Node.js, npm ani terminala.
+## Co to jest?
 
-## Funkcje
+Masz folder pełen filmów treningowych (albo ulubione treningi na YouTube) i plan w głowie lub w arkuszu. HomeWorkoutHero łączy jedno z drugim: wybierasz plan, klikasz **Rozpocznij trening** i leci dzisiejszy trening. Aplikacja pamięta, gdzie jesteś w planie, co już za tobą i jak poszło.
 
-### Import treningów z arkuszy kalkulacyjnych
-![Import planu treningowego z Arkusza Google do HomeWorkoutHero](./screenshots/1.%20import%20from%20spreadsheets.jpg)
+Bez kont, bez subskrypcji, bez chmury. Wszystko zostaje na twoim komputerze.
 
-Łatwo importuj całą swoją bibliotekę treningów za pomocą prostych plików TSV lub CSV — kompatybilnych z Excel, Google Sheets i innymi programami do arkuszy kalkulacyjnych. Panel od razu pokazuje, co zaimportowałeś: dzisiejszy trening i to, ile z niego już ukończono.
+## Pobierz
 
-### Zarządzanie i tworzenie wielu planów
-![Zarządzanie i budowanie planów treningowych z wyborem wideo dla każdego dnia](./screenshots/2.%20manage%20and%20build%20workout%20plans.jpg)
+Najnowszy plik **macOS** (Apple Silicon) `.dmg` albo **Windows** `.exe` znajdziesz na [stronie Releases](https://github.com/Klodizaur/HomeWorkoutHero/releases). Instalujesz, otwierasz, wskazujesz folder z filmami i gotowe. Bez terminala.
 
-Wgraj gotowy plan albo zbuduj go od zera, dzień po dniu, tydzień po tygodniu, bezpośrednio z biblioteki wideo — albo opisz, czego chcesz, i pozwól opcjonalnemu **kreatorowi AI** przygotować szkic z Twoich własnych filmów, który możesz od razu zapisać albo najpierw otworzyć w kreatorze. Oznaczaj ulubione gwiazdką i otwieraj dowolny plan, żeby zobaczyć go tydzień po tygodniu, zanim go rozpoczniesz. Trzymaj kilka planów naraz i przełączaj się między nimi — albo uruchom dwa jednocześnie: **plan główny** razem z **planem dodatkowym** (np. krótki blok mobility lub core), bez zastępowania jednego drugim.
+Pierwszy raz? [Poradnik](https://bigdeckit.gitbook.io/homeworkouthero-pl) przeprowadzi cię przez wszystko krok po kroku.
 
-### Elastyczne, własne schematy
-![Edytor schematu treningowego, przełączanie dni między Trening a Odpoczynek](./screenshots/7.%20workout%20pattern.jpg)
+## Krótka wycieczka
 
-Brak sztywno zakodowanych dni tygodnia. Zdefiniuj własny schemat treningowy — 3 dni treningu / 1 dzień przerwy, 5 dni treningu / 2 dni przerwy lub dowolny inny cykl — a kalendarz podąży za nim zamiast za tygodniem kalendarzowym.
+### Plany pod twoje życie
 
-### Widoki kalendarza
-![Karty tygodniowego kalendarza z ukończonymi treningami i ich filmami](./screenshots/3.%20workout%20calendar.jpg)
+Zbuduj własny plan, zaimportuj go z arkusza albo weź darmowy. **Plan główny** i **plan dodatkowy** mogą działać równolegle, np. program siłowy plus codzienne rozciąganie.
 
-Przeglądaj harmonogram jako **Day Tape** — poziomy pasek dni pogrupowanych tygodniami, z kropką oznaczającą dni treningowe, rozwijający się w pełny widok szczegółów z miniaturką, czasem trwania i tagami — albo jako widok **Tygodnia** lub **Siatki**. Twój wybór jest zapamiętywany. Potrzebujesz przerwy? Zamroź jeden dzień lub cały odcinek bez utraty żadnego treningu — zamrożone dni pokazują powód zamiast treningu, a reszta planu przesuwa się dalej, robiąc na to miejsce.
+![Twoje plany](./screenshots/pl/plans.jpg)
 
-### Wbudowany odtwarzacz z zapętlaniem i odpoczynkiem
-![Wbudowany odtwarzacz wideo pokazujący szczegóły treningu, sprzęt i intensywność](./screenshots/4.%20built%20in%20player.jpg)
+### Darmowe plany, gotowe od ręki
 
-Odtwarzaj filmy bez wychodzenia z aplikacji — obok nich widzisz cel treningu, potrzebny sprzęt, typ i intensywność, a pod spodem pozostałe filmy danego dnia. Odtwarzacz może zapętlić film na ustaloną liczbę powtórzeń z odpoczynkiem między każdym z nich, a także osobny, zwykle dłuższy odpoczynek przed kolejnym filmem w planie — koniec z sięganiem po pasek przewijania między rundami.
+Przeglądaj bibliotekę darmowych planów w aplikacji (albo na [homeworkouthero.com/plans](https://homeworkouthero.com/plans)) i dodaj plan jednym kliknięciem. Plany w twoim języku są na początku, a w pełnej bibliotece możesz filtrować po języku.
 
-### Lokalna biblioteka wideo i filtrowanie
-![Biblioteka wideo pogrupowana według folderów, z filtrami sprzętu, typu treningu i partii ciała](./screenshots/6.%20library%20search%20%26%20filtering.jpg)
+![Biblioteka darmowych planów](./screenshots/pl/free-plans.jpg)
 
-Wskaż HomeWorkoutHero swoje lokalne foldery wideo, a aplikacja sama je zeskanuje i uporządkuje. Szukaj i filtruj według sprzętu, typu treningu, partii ciała, intensywności lub długości, żeby znaleźć dokładnie to, czego potrzebujesz — oznacz gwiazdką te, do których wracasz, a trafią do albumu Ulubione — bez przesyłania jakiegokolwiek pliku gdziekolwiek.
+### Kreator planu
 
-### Oglądanie na telefonie lub tablecie
+Przeciągaj filmy na kolejne dni, dodawaj aktywności typu „spacer 30 min” albo wpis zastępczy, jeśli film jeszcze nie jest wybrany. Ustaw własny **rytm treningów**: 3 dni treningu / 1 wolny, 5 / 2, jak ci pasuje. Jest też opcjonalny pomocnik AI na dobry początek.
 
-Włącz **Share on Local Network** z ikony aplikacji desktopowej w pasku menu, a HomeWorkoutHero stanie się dostępny dla wszystkiego w tej samej sieci Wi-Fi — otwórz podany adres w Safari lub Chrome na iPhonie albo iPadzie i masz tam swoje plany, bibliotekę i odtwarzacz. W Safari *Udostępnij → Dodaj do ekranu początkowego* doda mu własną ikonę.
+![Kreator planu](./screenshots/pl/builder.jpg)
 
-Filmy, które urządzenie potrafi odtworzyć samodzielnie, lecą **bezpośrednio** z pliku: bez konwersji, bez straty jakości i z natychmiastowym przewijaniem. To, czego naprawdę nie potrafi otworzyć — MKV na iPadzie, ścieżka AC-3 — jest konwertowane w locie, zamiast po prostu nie działać, i nawet wtedy przetwarzana jest tylko ta ścieżka, która tego wymaga. Odtwarzacz pokazuje, który z tych dwóch trybów jest w użyciu.
+### Kalendarz
 
-Udostępnianie jest wyłączone, dopóki go nie włączysz, jest zapamiętywane między uruchomieniami i nie ma hasła: gdy jest włączone, każdy w Twojej sieci, kto zna adres, może przeglądać Twoją bibliotekę.
+Zobacz, co cię czeka, w widoku **Taśma**, **Tydzień** albo **Siatka**.
 
-### Śledzenie postępów
-![Dziennik aktywności ze statystykami treningów i miesięcznym kalendarzem aktywności](./screenshots/5.%20workout%20log.jpg)
+![Kalendarz](./screenshots/pl/calendar.jpg)
 
-Zobacz liczbę ukończonych treningów, aktywne dni i miesięczny kalendarz aktywności na pierwszy rzut oka. Oznaczaj pojedyncze ćwiczenia jako ukończone i śledź postęp każdej sesji treningowej — pełna elastyczność sposobu logowania treningów.
+### Na luzie
 
-### Personalizacja i motywy
-![Ten sam panel pokazany w trzech różnych motywach kolorystycznych](./screenshots/9.%20themes.jpg)
+Gorszy dzień, okres albo po prostu potrzeba przerwy? **Zamień dni** zmienia najbliższe 1–14 dni na odpoczynek albo lżejszy plan, a twój plan poczeka i wróci potem. Bez wyrzutów sumienia.
 
-Dostosuj aplikację do siebie dzięki siedmiu wbudowanym motywom kolorystycznym — Midnight, Sunset, Forest, Pastel Orange, Pastel Pink, Sky Blue i Watermelon — a także preferencjom języka i układu kalendarza, wszystko w Ustawieniach.
+![Na luzie](./screenshots/pl/take-it-easy.jpg)
 
-### Dodatkowe funkcje
-- **Zamrażanie planów bez utraty postępów**: zatrzymaj jeden dzień lub cały odcinek (choroba, wyjazd, cokolwiek) i każdy trening, który miał tam wypaść, po prostu przesuwa się na najbliższy wolny dzień
-- **Eksport i import planów**: zapisz dowolny plan do pliku jako kopię zapasową albo udostępnij komuś plan zbudowany z filmów z YouTube — import nigdy nie nadpisuje tego, co już masz
-- **Lokalna i self-hosted**: działa całkowicie na Twoim komputerze bez zależności od chmury
-- **Aplikacja desktopowa**: instalowalna aplikacja na macOS/Windows, która pakuje serwer i interfejs — bez potrzeby Node.js ani terminala (patrz [desktop/README.md](desktop/README.md))
-- **Obsługa wielu języków**: dostępna po angielsku i polsku
-- **Bez subskrypcji**: pełna kontrola nad Twoimi danymi i biblioteką treningów
-- **Prywatność przede wszystkim**: wszystkie dane pozostają na Twoim komputerze
+### Wbudowany odtwarzacz
 
-## Rozwój i wkład w projekt
+Odtwarza filmy z dysku i linki z YouTube. Zapętl trening z przerwami między rundami, a na koniec oznacz go jako zrobiony.
 
-Wszystko poniżej jest dla osób, które chcą uruchomić aplikację z kodu źródłowego, zbudować ją samodzielnie lub pomóc w jej rozwoju.
+![Odtwarzacz](./screenshots/pl/player.jpg)
 
-### Wymagania
+### Biblioteka filmów
 
-- Node.js (v20 lub nowszy)
-- npm
+Wskaż folder, a aplikacja sama znajdzie filmy. Taguj je, układaj w tematy, przypinaj ulubione foldery i przeszukuj wszystko. Playlisty YouTube trafiają do biblioteki jako albumy i same sprawdzają, czy są nowe filmy.
 
-### Instalacja i uruchomienie lokalnie
+![Biblioteka filmów](./screenshots/pl/library.jpg)
 
-1. **Sklonuj repozytorium**
-   ```bash
-   git clone <repository-url>
-   cd <downloaded root folder>
-   ```
+### Dziennik treningów
 
-2. **Zainstaluj zależności** (instaluje workspace'y `client` i `server`)
-   ```bash
-   npm install
-   ```
+Każdy skończony trening ląduje tutaj, razem ze statystykami, podsumowaniem tego, co było trenowane, i samopoczuciem.
 
-3. **Uruchom aplikację**
-   ```bash
-   npm run dev
-   ```
-   Uruchamia to razem serwer (`http://localhost:3000`) i klienta Vite (`http://localhost:5173`).
+![Dziennik treningów](./screenshots/pl/log.jpg)
 
-4. **Otwórz przeglądarkę** pod adresem `http://localhost:5173`
+### Po swojemu
 
-### Samodzielne budowanie aplikacji desktopowej
+8 motywów (tak, jest też Dyniowe pole 🎃), angielski i polski, profile z opcjonalnym PIN-em dla każdego domownika, kopie zapasowe i codzienne przypomnienie na komputerze.
 
-Folder `desktop/` pakuje HomeWorkoutHero do tego samego samodzielnego instalatora macOS `.dmg` lub Windows `.exe`, jaki jest publikowany na stronie Releases (narzędzia obsługują też build na Linuksa, ale nie jest on jeszcze publikowany). Instrukcje budowania i informacje o tym, gdzie przechowywane są dane, znajdziesz w [desktop/README.md](desktop/README.md).
+![Motywy](./screenshots/pl/themes.jpg)
 
-## ⚠️ Ważna informacja
+## Na telefonie, tablecie i telewizorze
 
-**HomeWorkoutHero nie dostarcza żadnych filmów treningowych, treści ani ćwiczeń.** Użytkownik jest całkowicie odpowiedzialny za pozyskiwanie własnych materiałów wideo. Aplikacja służy wyłącznie do planowania i organizacji treningów. Upewnij się, że wszystkie wykorzystywane materiały są zgodne z prawem autorskim i warunkami korzystania z usług. Nie ponoszę odpowiedzialności za sposób używania aplikacji ani za treści pozyskiwane przez użytkownika.
+Włącz **Udostępnianie w sieci domowej** w Ustawieniach i otwórz aplikację na dowolnym telefonie albo tablecie w tej samej sieci Wi-Fi. Jest też aplikacja na **Android TV / Fire TV**, żeby ćwiczyć przed dużym ekranem. Plik APK znajdziesz w [Releases](https://github.com/Klodizaur/HomeWorkoutHero/releases) (instalacja opisana w [tv/README.md](tv/README.md)).
 
-## Dodawanie treningów
+## Import z arkusza
 
-### Import plików TSV/CSV
+Plan siedzi w Google Sheets albo Excelu? Wyeksportuj go jako `.csv` lub `.tsv` i zaimportuj. Dwa przykładowe pliki są w [`example_workout_sheets/`](example_workout_sheets/):
 
-HomeWorkoutHero obsługuje masowy import treningów z plików TSV (Tab-Separated Values) lub CSV (Comma-Separated Values).
+- **Jeden film na wiersz**: kolumna z tygodniem, potem po jednej komórce na trening.
+- **Kilka filmów dziennie**: każdy dzień to kolumna, każdy wiersz to część treningu (rozgrzewka, ćwiczenie 1, rozciąganie…).
 
-#### Przykładowe formaty treningów
+Kilka wskazówek:
 
-W folderze `example_workout_sheets/` znajdują się dwa przykładowe pliki TSV.
+- Nazywaj komórki tak jak pliki z filmami, żeby aplikacja mogła je dopasować („30min Cardio” → `30min Cardio.mp4`).
+- Pusta komórka albo `—` oznacza dzień odpoczynku.
+- Zaimportowany plan nie startuje od razu. Uruchom go, kiedy chcesz, i wybierz datę.
+- Podpowiedź: daj asystentowi AI przykładowy plik i listę swoich filmów, i poproś o plan w tym samym formacie.
 
-**Opcja 1: Prosty format (jedno wideo na slot)**
-- Plik: `Example workout plan - Simpler workout plan - one video per row.tsv`
-- Najlepszy dla: prostych harmonogramów treningowych z jednym filmem na dzień/slot
-- Struktura:
-  - Pierwsza kolumna: identyfikator tygodnia
-  - Pozostałe kolumny: sloty treningowe (Workout 1, Workout 2, itd.)
-  - Wypełnij komórki nazwami treningów lub filmów
-  - Puste komórki oznaczają dni odpoczynku
+Więcej w [poradniku](https://bigdeckit.gitbook.io/homeworkouthero-pl).
 
-**Opcja 2: Format wielu wideo dziennie**
-- Plik: `Example workout plan - Multi-video per day.tsv`
-- Najlepszy dla: bardziej złożonych treningów z rozgrzewką, kilkoma ćwiczeniami i wyciszeniem
-- Struktura:
-  - Pierwszy wiersz: numer tygodnia i dni tygodnia (Mon, Tue, Wed, itd.)
-  - Pierwsza kolumna: typ ćwiczenia (Warm up, Exercise 1, Exercise 2, itd.)
-  - Każdy dzień ma własną kolumnę
-  - Użyj „—” dla dni odpoczynku lub pustych slotów
+## O filmach
 
-#### Jak stworzyć własny plik treningowy
+HomeWorkoutHero nie zawiera żadnych filmów. Korzystasz z własnych, więc używaj tylko tego, do czego masz prawo:
 
-1. **Zacznij od przykładowego pliku** — pobierz jeden z przykładowych plików TSV z `example_workout_sheets/`
+- ✅ własne nagrania, darmowe treningi i domena publiczna, linki z YouTube, kupione treningi albo takie, które autor pozwala używać prywatnie
+- ❌ pirackie programy i płatne treści bez praw do nich
 
-2. **Skorzystaj z asystenta AI** — wykorzystaj ChatGPT, Claude lub dowolne inne narzędzie AI:
-   - Podziel się z AI strukturą przykładowego pliku
-   - Podaj listę dostępnych filmów treningowych
-   - Poproś AI o zachowanie dokładnie tej samej struktury i układu
-   - Poproś AI o stworzenie planu treningowego dopasowanego do Twoich preferencji
-   - Przykładowy prompt: *„Oto struktura pliku TSV [wklej format]. Mam dostępne te filmy treningowe [wymień je]. Stwórz 4-tygodniowy plan treningowy w tym formacie, z układem 3 dni treningu i 1 dzień przerwy w tygodniu."*
+Skąd bierzesz filmy i jak ich używasz, to twoja sprawa, i to po twojej stronie jest przestrzeganie praw autorskich i zasad twórców.
 
-3. **Edytuj plik** — możesz też ręcznie edytować pobrany plik TSV w Excel, Google Sheets lub dowolnym edytorze tekstu
+## Dla programistów
 
-4. **Dostosuj harmonogram** — zmodyfikuj go pod swój preferowany schemat treningowy (3 dni treningu/1 dzień przerwy, 5/2 itd.)
+Potrzebny jest **Node.js 20+**.
 
-#### Wymagania dotyczące plików
-
-- Format pliku: `.tsv` (Tab-Separated Values) lub `.csv` (Comma-Separated Values)
-- **Dopasowanie nazw plików wideo**: nazwy plików wideo muszą odpowiadać nazwom treningów w arkuszu lub być do nich bardzo podobne. Aplikacja używa tych nazw, żeby zlokalizować i połączyć filmy z odpowiednimi treningami. Na przykład, jeśli arkusz zawiera „30min Cardio Workout", plik wideo powinien nazywać się np. „30min Cardio Workout.mp4" lub „30min-Cardio-Workout.mp4"
-- Odwołania do wideo: używaj rzeczywistych nazw swoich plików wideo
-- Dni odpoczynku: zostaw komórki puste lub użyj „—", żeby oznaczyć brak treningu
-- Kompatybilność UTF-8 dla wsparcia międzyplatformowego
-
-#### Odpowiedzialne pozyskiwanie materiałów wideo
-
-Musisz samodzielnie pozyskiwać własne materiały treningowe. Używaj wyłącznie treści, do których masz prawo:
-
-✅ **Dozwolone źródła:**
-- Twoje własne, oryginalne filmy treningowe
-- Darmowe treści z domeny publicznej
-- Treści od twórców, którzy wyraźnie zezwalają na użytek prywatny
-- Pobrane kopie darmowych treningów z YouTube (z poszanowaniem regulaminu twórców i YouTube ToS)
-- Licencjonowane materiały treningowe, które posiadasz
-
-❌ **Niedozwolone:**
-- Chronione prawem autorskim, komercyjne programy treningowe bez zgody
-- Nielicencjonowane treści premium z usług subskrypcyjnych
-- Treści łamiące regulaminy twórców
-
-**Disclaimer**: Nie ponoszę odpowiedzialności za sposób pozyskiwania, przechowywania ani używania materiałów wideo w tej aplikacji. To Twoja odpowiedzialność, żeby zapewnić zgodność z obowiązującymi przepisami o prawach autorskich i warunkami korzystania z usług dla każdej wykorzystywanej treści.
-
-## Struktura projektu
-
-```
-WorkoutPlanner/
-├── client/          # Frontend React/TypeScript
-│   ├── src/
-│   │   ├── components/  # wspólne okna (modal/), plans/, library/, calendar/, log/, ai/, builder/
-│   │   ├── pages/
-│   │   ├── styles/      # tokens.css (motywy) + osobny arkusz dla każdego ekranu
-│   │   └── locales/
-│   └── package.json
-├── server/          # Backend Node.js
-│   ├── src/
-│   │   ├── routes/
-│   │   ├── db.ts
-│   │   └── index.ts
-│   └── package.json
-├── desktop/         # Wrapper desktopowy Electron (pakuje client + server)
-├── example_workout_sheets/  # Przykładowe plany TSV
-└── package.json     # Workspace główny: `npm install` / `npm run dev`
+```bash
+npm install
 ```
 
-## Dostępne skrypty
+```bash
+npm run dev
+```
 
-### Root
-- `npm install` — instalacja zależności workspace'ów client + server
-- `npm run dev` — uruchomienie serwera i klienta razem
-- `npm run build` — build produkcyjny klienta i serwera
-- `npm run start` — uruchomienie zbudowanego serwera
+Serwer startuje na `http://localhost:3000`, a aplikacja na `http://localhost:5173`.
 
-### Client
-- `npm run dev` — uruchomienie środowiska developerskiego
-- `npm run build` — build produkcyjny
-- `npm run preview` — podgląd builda produkcyjnego
+Co gdzie jest:
 
-### Server
-- `npm run dev` — uruchomienie serwera z auto-reload
-- `npm run build` — kompilacja TypeScript
-- `npm run start` — uruchomienie skompilowanego serwera
+- `client/`: aplikacja (React, Vite, TypeScript)
+- `server/`: API (Fastify, SQLite)
+- `desktop/`: aplikacja na macOS/Windows (Electron), zobacz [desktop/README.md](desktop/README.md)
+- `tv/`: aplikacja na Android TV, zobacz [tv/README.md](tv/README.md)
+- `example_workout_sheets/`: przykładowe pliki do importu
 
-### Desktop (uruchamiane z `desktop/`)
-- `npm start` — uruchomienie wrappera desktopowego w trybie developerskim
-- `npm run dist:mac` / `dist:win` / `dist:linux` — zbudowanie instalatora dla danej platformy
+Pomysły, błędy, pull requesty: wszystko mile widziane. Śmiało otwieraj [zgłoszenia](https://github.com/Klodizaur/HomeWorkoutHero/issues).
 
-## Konfiguracja
+## Pomoc
 
-Pliki konfiguracyjne można dostosować w:
-- Client: `client/tsconfig.json`, `client/vite.config.ts`
-- Server: `server/tsconfig.json`
-
-## Rozwiązywanie problemów
-
-- **Port zajęty**: zmień port w konfiguracji serwera
-- **Nie znaleziono ścieżek do wideo**: upewnij się, że ścieżki bezwzględne są poprawne, a pliki istnieją
-- **Problemy z CORS**: sprawdź konfigurację serwera pod kątem adresu URL klienta
+- 📖 Poradnik: [Polski](https://bigdeckit.gitbook.io/homeworkouthero-pl) · [English](https://bigdeckit.gitbook.io/homeworkouthero)
+- ✉️ E-mail: [support@homeworkouthero.com](mailto:support@homeworkouthero.com)
+- 🐛 Błędy i pomysły: [zgłoszenia na GitHubie](https://github.com/Klodizaur/HomeWorkoutHero/issues)
 
 ## Licencja
 
-Ten projekt jest objęty licencją **HomeWorkoutHero Community License**.
+**HomeWorkoutHero Community License**. W skrócie:
 
-### Możesz:
-- Używać oprogramowania do własnych celów
-- Modyfikować oprogramowanie
-- Tworzyć i udostępniać własne, zmodyfikowane wersje
-- Kontrybuować ulepszenia z powrotem do projektu
+- ✅ używaj, zmieniaj, dziel się zmianami, wspieraj projekt
+- ❌ nie sprzedawaj, nie oferuj jako płatnej usługi, nie buduj na tym komercyjnego produktu bez zgody i nie usuwaj informacji o autorstwie
 
-### Nie możesz:
-- Sprzedawać tego oprogramowania ani jego zmodyfikowanych wersji
-- Oferować tego oprogramowania jako płatnej usługi lub produktu
-- Wykorzystywać tego oprogramowania jako podstawy komercyjnej oferty bez pisemnej zgody
-- Usuwać informacji o prawach autorskich ani przypisywać sobie autorstwa oryginalnego dzieła
-
-Więcej informacji znajduje się w pliku [LICENSE](LICENSE). W sprawie licencji komercyjnej skontaktuj się pod adresem hello@bigdeckit.com.
+Pełna treść w [LICENSE](LICENSE). Licencje komercyjne: hello@bigdeckit.com.
 
 ---
 
-**Autor:** Klaudia Krzos — [LinkedIn](https://www.linkedin.com/in/klaudiacreativestuff/) · [GitHub](https://github.com/Klodizaur)
-
-## Support
-
-W przypadku błędów lub propozycji funkcji utwórz issue w repozytorium.
+Zrobione z 💪 przez **Klaudię Krzos**: [LinkedIn](https://www.linkedin.com/in/klaudiacreativestuff/) · [GitHub](https://github.com/Klodizaur)
