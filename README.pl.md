@@ -13,7 +13,7 @@
   <a href="https://bigdeckit.gitbook.io/homeworkouthero">Guide (EN)</a>
 </p>
 
-![Ekran główny HomeWorkoutHero](./screenshots/home.jpg)
+![Ekran główny HomeWorkoutHero](./screenshots/pl/home.jpg)
 
 ## Co to jest?
 
@@ -33,55 +33,55 @@ Pierwszy raz? [Poradnik](https://bigdeckit.gitbook.io/homeworkouthero-pl) przepr
 
 Zbuduj własny plan, zaimportuj go z arkusza albo weź darmowy. **Plan główny** i **plan dodatkowy** mogą działać równolegle, np. program siłowy plus codzienne rozciąganie.
 
-![Twoje plany](./screenshots/plans.jpg)
+![Twoje plany](./screenshots/pl/plans.jpg)
 
 ### Darmowe plany, gotowe od ręki
 
 Przeglądaj bibliotekę darmowych planów w aplikacji (albo na [homeworkouthero.com/plans](https://homeworkouthero.com/plans)) i dodaj plan jednym kliknięciem. Plany w twoim języku są na początku, a w pełnej bibliotece możesz filtrować po języku.
 
-![Biblioteka darmowych planów](./screenshots/free-plans.jpg)
+![Biblioteka darmowych planów](./screenshots/pl/free-plans.jpg)
 
 ### Kreator planu
 
 Przeciągaj filmy na kolejne dni, dodawaj aktywności typu „spacer 30 min” albo wpis zastępczy, jeśli film jeszcze nie jest wybrany. Ustaw własny **rytm treningów**: 3 dni treningu / 1 wolny, 5 / 2, jak ci pasuje. Jest też opcjonalny pomocnik AI na dobry początek.
 
-![Kreator planu](./screenshots/builder.jpg)
+![Kreator planu](./screenshots/pl/builder.jpg)
 
 ### Kalendarz
 
 Zobacz, co cię czeka, w widoku **Taśma**, **Tydzień** albo **Siatka**.
 
-![Kalendarz](./screenshots/calendar.jpg)
+![Kalendarz](./screenshots/pl/calendar.jpg)
 
 ### Na luzie
 
 Gorszy dzień, okres albo po prostu potrzeba przerwy? **Zamień dni** zmienia najbliższe 1–14 dni na odpoczynek albo lżejszy plan, a twój plan poczeka i wróci potem. Bez wyrzutów sumienia.
 
-![Na luzie](./screenshots/take-it-easy.jpg)
+![Na luzie](./screenshots/pl/take-it-easy.jpg)
 
 ### Wbudowany odtwarzacz
 
 Odtwarza filmy z dysku i linki z YouTube. Zapętl trening z przerwami między rundami, a na koniec oznacz go jako zrobiony.
 
-![Odtwarzacz](./screenshots/player.jpg)
+![Odtwarzacz](./screenshots/pl/player.jpg)
 
 ### Biblioteka filmów
 
 Wskaż folder, a aplikacja sama znajdzie filmy. Taguj je, układaj w tematy, przypinaj ulubione foldery i przeszukuj wszystko. Playlisty YouTube trafiają do biblioteki jako albumy i same sprawdzają, czy są nowe filmy.
 
-![Biblioteka filmów](./screenshots/library.jpg)
+![Biblioteka filmów](./screenshots/pl/library.jpg)
 
 ### Dziennik treningów
 
 Każdy skończony trening ląduje tutaj, razem ze statystykami, podsumowaniem tego, co było trenowane, i samopoczuciem.
 
-![Dziennik treningów](./screenshots/log.jpg)
+![Dziennik treningów](./screenshots/pl/log.jpg)
 
 ### Po swojemu
 
 8 motywów (tak, jest też Dyniowe pole 🎃), angielski i polski, profile z opcjonalnym PIN-em dla każdego domownika, kopie zapasowe i codzienne przypomnienie na komputerze.
 
-![Motywy](./screenshots/themes.jpg)
+![Motywy](./screenshots/pl/themes.jpg)
 
 ## Na telefonie, tablecie i telewizorze
 
