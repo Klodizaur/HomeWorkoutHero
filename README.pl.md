@@ -23,7 +23,7 @@ Bez kont, bez subskrypcji, bez chmury. Wszystko zostaje na twoim komputerze.
 
 ## Pobierz
 
-Najnowszy plik **macOS** `.dmg` albo **Windows** `.exe` znajdziesz na [stronie Releases](https://github.com/Klodizaur/HomeWorkoutHero/releases). Instalujesz, otwierasz, wskazujesz folder z filmami i gotowe. Bez terminala.
+Najnowszy plik **macOS** (Apple Silicon) `.dmg` albo **Windows** `.exe` znajdziesz na [stronie Releases](https://github.com/Klodizaur/HomeWorkoutHero/releases). Instalujesz, otwierasz, wskazujesz folder z filmami i gotowe. Bez terminala.
 
 Pierwszy raz? [Poradnik](https://bigdeckit.gitbook.io/homeworkouthero-pl) przeprowadzi cię przez wszystko krok po kroku.
 

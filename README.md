@@ -23,7 +23,7 @@ No accounts, no subscriptions, no cloud. Everything stays on your computer.
 
 ## Get it
 
-Grab the latest **macOS** `.dmg` or **Windows** `.exe` from the [Releases page](https://github.com/Klodizaur/HomeWorkoutHero/releases). Install, open, point it at your videos folder, done. No terminal needed.
+Grab the latest **macOS** (Apple Silicon) `.dmg` or **Windows** `.exe` from the [Releases page](https://github.com/Klodizaur/HomeWorkoutHero/releases). Install, open, point it at your videos folder, done. No terminal needed.
 
 New here? The [guide](https://bigdeckit.gitbook.io/homeworkouthero) walks you through everything ([po polsku tutaj](https://bigdeckit.gitbook.io/homeworkouthero-pl)).
 
