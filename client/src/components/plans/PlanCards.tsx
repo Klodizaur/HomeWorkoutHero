@@ -34,6 +34,40 @@ export function CoverCollage({ thumbs, className = '' }: { thumbs: string[]; cla
   );
 }
 
+/**
+ * A plan's picture in a small spot (a chip, a list row, a sheet): its own
+ * cover, else the collage of its first videos (as on its card), else the logo.
+ * Fills its container; give the container `is-empty` when `planThumbEmpty`.
+ */
+export function PlanThumb({ cover, blur = false, thumbs, fallback }: {
+  cover: string | null | undefined;
+  blur?: boolean;
+  /** The plan's first video pictures, as URLs. */
+  thumbs?: string[];
+  /** What shows with neither; the logo by default. */
+  fallback?: ReactNode;
+}) {
+  const [gone, setGone] = useState(false);
+  useEffect(() => setGone(false), [cover]);
+  if (cover && !gone) return <img src={cover} alt="" loading="lazy" className={blur ? 'is-blurred' : undefined} onError={() => setGone(true)} />;
+  if (thumbs?.length) return <span className="pl-thumb-fill"><CoverCollage thumbs={thumbs} /></span>;
+  return <>{fallback ?? <img src="/logo.png" alt="" />}</>;
+}
+export const planThumbEmpty = (cover: string | null | undefined, thumbs?: string[]) => !cover && !thumbs?.length;
+
+/** The first few distinct video pictures of a schedule, in order, as URLs: a plan's collage. */
+export function scheduleThumbs(schedule: { workout?: { videos?: { thumbnail?: string | null }[] } | null }[] | undefined): string[] {
+  const out: string[] = [];
+  for (const day of schedule || []) {
+    for (const v of day.workout?.videos || []) {
+      const src = v.thumbnail ? `/thumbnails/${v.thumbnail}` : null;
+      if (src && !out.includes(src)) out.push(src);
+      if (out.length === 4) return out;
+    }
+  }
+  return out;
+}
+
 function PlanCover({ plan, className, onFavorite }: { plan: PlanCardData; className: string; onFavorite?: () => void }) {
   const { t } = useTranslation();
   // A cover picture that's gone (its file deleted or lost): the plan shows its
@@ -276,6 +310,8 @@ export function BreakPlanCard(props: {
   /** Why: 'easy', 'unwell' or 'period'. */
   reason?: string;
   cover: string | null;
+  /** The break plan's first video pictures, for a collage when it has no cover. */
+  thumbs?: string[];
   day: number;
   days: number;
   start: string;
@@ -302,8 +338,8 @@ export function BreakPlanCard(props: {
       } : undefined}
     >
       <div className="pl-active-media">
-        <div className={`pl-active-cover pl-cover pl-break-cover${props.cover ? '' : ' is-rest'}`}>
-          {props.cover ? <img src={props.cover} alt="" /> : <PausedIcon reason={props.reason ?? 'easy'} size={40} />}
+        <div className={`pl-active-cover pl-cover pl-break-cover${planThumbEmpty(props.cover, props.thumbs) ? ' is-rest' : ''}`}>
+          <PlanThumb cover={props.cover} thumbs={props.thumbs} fallback={<PausedIcon reason={props.reason ?? 'easy'} size={40} />} />
         </div>
         <div className="pl-pills">
           <span className="pl-pill pl-pill--easy"><PausedIcon reason={props.reason ?? 'easy'} size={12} />{t(`easy.reason_${props.reason ?? 'easy'}`)}</span>
@@ -466,11 +502,13 @@ export function PlanCard({ plan, onOpen, onStart, onEdit, onChangeCover, onBacku
  * of its plans, its name and how many plans it holds. Cards stacked behind the
  * cover say "more inside".
  */
-export function PlanFolderCard({ title, count, cover, blur, favorites, onOpen }: {
+export function PlanFolderCard({ title, count, cover, blur, thumbs, favorites, onOpen }: {
   title: string;
   count: number;
   cover: string | null;
   blur: boolean;
+  /** A plan's video pictures, for a collage when no plan in the folder has a cover. */
+  thumbs?: string[];
   favorites?: boolean;
   onOpen: () => void;
 }) {
@@ -478,10 +516,8 @@ export function PlanFolderCard({ title, count, cover, blur, favorites, onOpen }:
   return (
     <button type="button" className="pl-folder" onClick={onOpen}>
       <span className="pl-folder-cover">
-        <span className={`pl-folder-img pl-cover${cover ? '' : ' pl-cover--empty'}`}>
-          {cover
-            ? <img src={cover} alt="" className={blur ? 'is-blurred' : undefined} loading="lazy" />
-            : <Folder size={30} className="pl-folder-icon" />}
+        <span className={`pl-folder-img pl-cover${planThumbEmpty(cover, thumbs) ? ' pl-cover--empty' : ''}`}>
+          <PlanThumb cover={cover} blur={blur} thumbs={thumbs} fallback={<Folder size={30} className="pl-folder-icon" />} />
           {favorites && <span className="rx-heart is-on pl-folder-heart"><Heart size={15} /></span>}
         </span>
       </span>

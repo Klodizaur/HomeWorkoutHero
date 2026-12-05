@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, Heart, Library, Search } from 'lucide-react';
 import { FreePlan, PlanCover, QuickAddButton } from './FreePlansLibrary';
 import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
+import { PlanThumb, planThumbEmpty } from './PlanCards';
 import Modal, { CloseButton } from '../modal/Modal';
 import '../../styles/plans.css';
 
@@ -19,6 +20,8 @@ export interface QuickPlan {
   name: string;
   cover: string | null;
   blur: boolean;
+  /** Its first video pictures, for a collage when it has no cover. */
+  thumbs?: string[];
   workoutCount: number;
   favorite: boolean;
   /** When it was added, for "Recently added". */
@@ -100,8 +103,8 @@ export default function QuickPlanPicker({ plans, onPick, onClose, onOpenFree, on
             <div className="pl-quick-list">
               {section.items.map(p => (
                 <button key={p.id} type="button" className="pl-quick-item" onClick={() => onPick(p.id)}>
-                  <span className={`pl-quick-thumb${p.cover ? '' : ' is-empty'}`}>
-                    <img src={p.cover || '/logo.png'} alt="" className={p.cover && p.blur ? 'is-blurred' : undefined} />
+                  <span className={`pl-quick-thumb${planThumbEmpty(p.cover, p.thumbs) ? ' is-empty' : ''}`}>
+                    <PlanThumb cover={p.cover} blur={p.blur} thumbs={p.thumbs} />
                   </span>
                   <span className="pl-quick-text">
                     <span className="pl-quick-name">{p.name}</span>

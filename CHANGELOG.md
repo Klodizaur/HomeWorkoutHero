@@ -75,6 +75,7 @@ The biggest update yet: a library of free, ready-made plans, plans for the seaso
 - Dark themes get a light date-picker icon.
 - On phones, the Library toolbar and Rescan button fit on screen.
 - Importing a CSV or TSV plan no longer starts it as your Main plan and switches off the plan you were on: it's added not started, like a plan you build or a plan file, and a Take it easy break carries on.
+- A plan without a cover of its own shows its video collage everywhere its picture appears (the Calendar's plan chips, Pick a plan, the Start plan sheet, Swap days, a break's card and folders), not the logo or a single video picture.
 - The Calendar's Tape view shows Swap days once, in the pill at the top, instead of a second card under the day.
 
 ## [2.3.0] - 2026-10-30
