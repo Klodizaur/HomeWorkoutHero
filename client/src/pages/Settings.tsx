@@ -18,7 +18,7 @@ import CategoriesSection from '../components/CategoriesSection';
 import { PictureError, squarePicture } from '../lib/imageResize';
 import { announceSettingsSaved } from '../lib/settingsEvents';
 import { THEMES } from '../lib/themes';
-import { GUIDE_URL } from '../lib/links';
+import { guideUrl, SUPPORT_EMAIL } from '../lib/links';
 import '../styles/settings.css';
 
 /**
@@ -778,13 +778,24 @@ export default function Settings() {
             </section>
 
             <section className="st-card">
+              <header>
+                <h2>{t('about.support')}</h2>
+                <p>{t('about.support_text')}</p>
+              </header>
+              <div className="st-about-item">
+                <h3>{t('about.guide')}</h3>
+                <p>{t('about.guide_text')} <a href={guideUrl(i18n.language)} target="_blank" rel="noopener noreferrer">{guideUrl(i18n.language).replace('https://', '')}</a></p>
+              </div>
+              <div className="st-about-item">
+                <h3>{t('about.email')}</h3>
+                <p>{t('about.email_text')} <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
+              </div>
+            </section>
+
+            <section className="st-card">
               <div className="st-about-item">
                 <h3>{t('about.description')}</h3>
                 <p>{t('about.description_text')}</p>
-              </div>
-              <div className="st-about-item">
-                <h3>{t('about.guide')}</h3>
-                <p>{t('about.guide_text')} <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer">bigdeckit.gitbook.io/homeworkouthero</a></p>
               </div>
               <div className="st-about-item">
                 <h3>{t('about.website')}</h3>

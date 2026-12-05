@@ -276,9 +276,10 @@ export default async function (fastify: FastifyInstance) {
     const planName = data.filename.replace(/\.[^/.]+$/, '');
 
     const startDate = new Date().toISOString().split('T')[0];
-    // An upload takes over the main slot only; a plan in the extra slot stays active.
-    db.prepare('UPDATE workout_plans SET is_active = 0 WHERE is_active = ? AND profile_id = ?').run(ACTIVE_MAIN, profileId);
-    db.prepare('INSERT INTO workout_plans (id, profile_id, name, is_active, start_date) VALUES (?, ?, ?, ?, ?)').run(planId, profileId, planName, ACTIVE_MAIN, startDate);
+    // An imported spreadsheet arrives not started, like a built or plan-file
+    // plan: whatever is running (and any Take it easy break) carries on until
+    // you start this one yourself.
+    db.prepare('INSERT INTO workout_plans (id, profile_id, name, is_active, start_date) VALUES (?, ?, ?, ?, ?)').run(planId, profileId, planName, ACTIVE_NONE, startDate);
 
     const videos = db.prepare(`SELECT id, filename FROM ${PROFILE_VIDEOS} AS videos`).all(profileId) as { id: string; filename: string }[];
 

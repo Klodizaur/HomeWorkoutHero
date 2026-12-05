@@ -6,10 +6,9 @@ import { useIsMobile } from '../../lib/useIsMobile';
 import { TagRow } from '../library/LibraryCards';
 import { PlanSchedule, ScheduleDay, nextWorkoutAfter, parseDay, scheduleVideoTags, unionDates, workoutState, itemsOf, textItemsOf } from './calendarModel';
 import { NoteEntry } from './NoteDay';
-import { calendarSlotKey, EasyInfo } from '../../lib/takeItEasy';
+import { calendarSlotKey } from '../../lib/takeItEasy';
 import PausedIcon from '../PausedIcon';
 import { pausedLabelKey } from '../../lib/freeze';
-import { SwapDaysCard } from '../EasyBanner';
 
 interface Props {
   plans: PlanSchedule[];
@@ -22,10 +21,6 @@ interface Props {
   busyKey: string | null;
   /** Marks a note (placeholder) day done or not, then refreshes. */
   onToggleNote?: (workoutId: string, part?: string) => Promise<unknown> | void;
-  /** Swap the days from a day on for a lighter plan (Take it easy). Absent: not offered. */
-  onSwap?: (date: string) => void;
-  /** The break running or coming up, if any: the swap card says so instead. */
-  easy?: EasyInfo | null;
 }
 
 const planTag = (slot: 'main' | 'extra' | 'break') => slot;
@@ -34,7 +29,7 @@ const planTag = (slot: 'main' | 'extra' | 'break') => slot;
  * The tape: a strip of day pills grouped into week bands, and beneath it the
  * open day — one card per plan that has something on it.
  */
-export default function TapeView({ plans, selectedDate, onSelect, today, onOpen, onUnfreeze, busyKey , onToggleNote, onSwap, easy = null }: Props) {
+export default function TapeView({ plans, selectedDate, onSelect, today, onOpen, onUnfreeze, busyKey , onToggleNote }: Props) {
   const { t, i18n } = useTranslation();
   const isMobile = useIsMobile();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -217,7 +212,7 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
           <div className="cal-none">{t('calendar.no_workouts_day')}</div>
         )}
 
-        {onSwap && <SwapDaysCard key={selectedDate} date={selectedDate} today={today} easy={easy} onSwap={onSwap} />}
+        {/* Swap days lives in the pill above the calendar, which follows the open day. */}
       </div>
     </div>
   );
