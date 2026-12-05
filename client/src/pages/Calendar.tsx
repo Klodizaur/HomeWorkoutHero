@@ -195,8 +195,6 @@ export default function Calendar() {
               onUnfreeze={handleUnfreeze}
               busyKey={busyKey}
               onToggleNote={toggleNote}
-              onSwap={onSwap}
-              easy={easy}
             />
           )}
         </div>

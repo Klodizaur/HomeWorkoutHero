@@ -62,6 +62,8 @@ The biggest update yet: a library of free, ready-made plans, plans for the seaso
 - The Calendar's Week view shows each day as a card listing every video, and works with the TV remote. Long names slide gently to show the rest.
 - The empty Extra plan card opens a quick picker (favourites, recent, search) and can be closed.
 - The Log counts minutes for entries without a video in Breakdown's total time.
+- **The guide in your language**: with the app in Polish, Home and Settings open the Polish guide.
+- **Support in Settings**: Settings › About has a Support section with the guide and the support email, support@homeworkouthero.com.
 
 ### Fixed
 
@@ -71,6 +73,8 @@ The biggest update yet: a library of free, ready-made plans, plans for the seaso
 - A new plan no longer takes the name of the last plan you edited.
 - Dark themes get a light date-picker icon.
 - On phones, the Library toolbar and Rescan button fit on screen.
+- Importing a CSV or TSV plan no longer starts it as your Main plan and switches off the plan you were on: it's added not started, like a plan you build or a plan file, and a Take it easy break carries on.
+- The Calendar's Tape view shows Swap days once, in the pill at the top, instead of a second card under the day.
 
 ## [2.3.0] - 2026-10-30
 

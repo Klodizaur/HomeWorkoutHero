@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { albumKeyForVideo, isExternalAlbumKey, toAlbumRouteParam } from '../lib/paths';
 import { timeAgo, useToday } from '../lib/dates';
 import { inLibrary, Video } from '../types/video';
-import { GUIDE_URL } from '../lib/links';
+import { guideUrl } from '../lib/links';
 import { notify } from '../lib/notify';
 import TakeItEasySheet from '../components/TakeItEasySheet';
 import EasyBanner from '../components/EasyBanner';
@@ -746,7 +746,7 @@ export default function Dashboard() {
             <strong>{t('dashboard.guide_title')}</strong>
             <span>{t('dashboard.guide_text')}</span>
           </div>
-          <a className="rx-btn dash-guide-open" href={GUIDE_URL} target="_blank" rel="noopener noreferrer">
+          <a className="rx-btn dash-guide-open" href={guideUrl(i18n.language)} target="_blank" rel="noopener noreferrer">
             {t('dashboard.guide_open')}
             <ExternalLink size={15} />
           </a>
