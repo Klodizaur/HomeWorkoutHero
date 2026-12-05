@@ -7,7 +7,7 @@
  * videos), from which it's added. Everything shown comes from the published
  * plan file, through the server (`/api/free-plans`).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { profileStore } from '../../lib/profileStorage';
 import { useTranslation } from 'react-i18next';
 import {
@@ -21,6 +21,7 @@ import { groupBySlots } from '../../lib/builderModel';
 import Modal, { CloseButton } from '../modal/Modal';
 import { useMetaLabels } from '../../lib/labels';
 import PlanFacts, { PLAN_FLAGS, PLAN_LEVELS, PlanFactsData } from './PlanFacts';
+import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
 import '../../styles/freeplans.css';
 
 /** A language's own name in the app's language ("pl" → "Polish" / "Polski"). */
@@ -217,6 +218,7 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
   };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const langDefaulted = useRef(false);
   const labels = useMetaLabels();
 
   const load = async (refresh = false) => {
@@ -224,7 +226,15 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
     try {
       const res = await fetch(`/api/free-plans${refresh ? '?refresh=1' : ''}`);
       if (!res.ok) throw new Error('feed');
-      setPlans((await res.json()).plans || []);
+      const list: FreePlan[] = (await res.json()).plans || [];
+      setPlans(list);
+      // The first time it opens, only plans in the app's language are shown
+      // (when there are any): a chip under Filters, one tap to take off.
+      if (!langDefaulted.current) {
+        langDefaulted.current = true;
+        const code = appLangCode(i18n.language);
+        if (list.some(p => (p.languages || []).includes(code))) setFilters(f => ({ ...f, lang: [code] }));
+      }
       setState('ready');
     } catch {
       setState('offline');
@@ -270,7 +280,7 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
     p.level === 'beginner' ? 'poczatkujacy poczatkujacych easy latwy' : p.level === 'advanced' ? 'zaawansowany hard' : '',
   ].filter(Boolean).join(' \n '));
   const words = fold(query.trim()).split(/\s+/).filter(Boolean);
-  const shown = plans.filter(p =>
+  const shown = inLanguageFirst(plans, appLangCode(i18n.language)).filter(p =>
     (cats.length === 0 || catsOf(p).some(c => cats.includes(c)) || (cats.includes(SEASON) && inSeason(p)))
     && matchesFilters(p, filters)
     && (words.length === 0 || words.every(w => haystack(p).includes(w)))

@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, X } from 'lucide-react';
 import { FreePlan, PlanCover, PlanStats } from './FreePlansLibrary';
+import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
 import PlanFacts from './PlanFacts';
 import '../../styles/freeplans.css';
 
@@ -34,8 +35,8 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
 
   if (!plans || plans.length === 0) return null;
   const pl = i18n.language?.startsWith('pl');
-  // The feed lists the newest first.
-  const shown = plans.slice(0, SHOWN);
+  // The feed lists the newest first; plans in the app's language lead.
+  const shown = inLanguageFirst(plans, appLangCode(i18n.language)).slice(0, SHOWN);
 
   return (
     <section className="fps" aria-label={t('free_plans.title')}>
