@@ -169,6 +169,8 @@
     "plan_starts_on": "Twój plan zaczyna się {{date}}.",
     "view_calendar": "Zobacz kalendarz",
     "album_videos": "Filmy: {{count}}",
+    "card_main": "Główny",
+    "card_extra": "Dodatkowy",
     "plan_finished": "Plan ukończony",
     "previous_plan": "Poprzedni plan",
     "next_plan": "Następny plan",
