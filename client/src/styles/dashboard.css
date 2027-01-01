@@ -218,6 +218,8 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+/* The extra plan's label is filled, so the two are told apart before they're read. */
+.dash-plan-pill.is-extra { background: color-mix(in srgb, var(--t-accent) 26%, var(--t-surface)); }
 
 .dash-today-title {
   margin: 0;
@@ -253,6 +255,9 @@
   gap: 32px;
 }
 
+/* Its neighbour had nothing to show after all. */
+.dash-cols:has(> section:only-child) { grid-template-columns: minmax(0, 1fr); }
+
 .dash-section-head {
   display: flex;
   align-items: baseline;
@@ -263,7 +268,6 @@
 .dash-section-head .rx-section-title { flex: 1; }
 
 .dash-upcoming { display: flex; flex-direction: column; overflow: hidden; }
-
 .dash-empty { margin: 0; padding: 16px; font-size: 14px; }
 
 /* A day, not a video: the date, then the plan it belongs to and that day's
@@ -274,10 +278,8 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border-top: 1px solid var(--t-border);
 }
-
-.dash-up-row:first-child { border-top: none; }
+:where(.dash-up-row) + .dash-up-row { border-top: 1px solid var(--t-border); }
 
 .dash-up-date { width: 46px; flex-shrink: 0; text-align: center; padding-top: 2px; }
 
@@ -322,6 +324,7 @@
 }
 
 .dash-up-video:hover { background: var(--t-subtle); }
+.dash-up-video:hover .dash-up-title { color: var(--t-accent); }
 
 /* "+5 more" is a small pill button now, not a caption: it leads to the calendar. */
 .dash-up-more {
@@ -362,10 +365,56 @@
 
 .dash-up-title { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; line-height: 1.3; }
 
+.dash-up-plan.dash-up-plan--all { display: none; }
+/* Only a day's own card, across the page, has room for these. */
+.dash-up-slot, .dash-up-count, .dash-up-video.is-third, .dash-up-more.in-card { display: none; }
+
+/* On its own across the page: every day is a card, all on one line, left to right. */
+@media (min-width: 768px) {
+  .hs-item:not(.dash-cols) .dash-upcoming:has(> .dash-up-row) {
+    flex-direction: row;
+    align-items: stretch;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .hs-item:not(.dash-cols) .dash-upcoming:not(.is-week):has(> .dash-up-row) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; overflow: visible; }
+  /* Weighs as little as a plain box, so glass can light its edges (styles/glass.css). */
+  :where(.hs-item:not(.dash-cols) .dash-upcoming) > .dash-up-row {
+    border: 1px solid var(--t-border);
+    border-radius: var(--t-r-card);
+    background: var(--t-surface);
+  }
+
+  /* Four days or more: a tall card each, in a sliding row (styles/scroll-row.css). One
+     picture per day, its first video's; pointing at another title shows that one's. The
+     pictures all lie in the same place, held open by ::before. */
+  .hs-item:not(.dash-cols) .is-week .dash-up-row { box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-date { display: flex; align-items: baseline; gap: 6px; width: auto; padding: 0; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-count { display: block; margin-left: auto; font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
+  .hs-item:not(.dash-cols) .is-week .dash-up-slot { display: block; margin-left: 4px; align-self: center; line-height: 1; }
+  :where(.is-week .dash-up-slot) .dash-plan-pill:not(.is-extra, .is-break) { background: color-mix(in srgb, var(--t-ink) 8%, transparent); }
+  .hs-item:not(.dash-cols) .is-week .dash-up-plan .dash-plan-pill { display: none; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-main { position: relative; flex: none; gap: 6px; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-main:has(.dash-up-video)::before { content: ''; order: -1; aspect-ratio: 16 / 9; margin-bottom: 4px; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-video { display: block; width: auto; margin: 0 -6px; padding: 5px 6px; border-radius: 10px; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-thumb { position: absolute; top: 0; left: 0; width: 100%; height: auto; aspect-ratio: 16 / 9; transition: opacity 0.2s; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-video ~ .dash-up-video:not(:hover, :focus-visible) .dash-up-thumb { opacity: 0; pointer-events: none; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-video:is(:hover, :focus-visible) .dash-up-thumb { z-index: 1; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-video:only-of-type .dash-up-title { -webkit-line-clamp: 3; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-video.is-third { display: block; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-more.in-list { display: none; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-more.in-card { display: block; height: 30px; margin-top: 4px; padding: 0 12px; font-size: 13px; }
+  .hs-item:not(.dash-cols) .is-week.is-one-plan .dash-up-plan { display: none; }
+  .hs-item:not(.dash-cols) .dash-up-plan--all { display: flex; flex: 1; }
+  .hs-item:not(.dash-cols) .rx-section-title:has(+ .dash-up-plan--all) { flex: none; }
+}
+
 /* --- Your collection -------------------------------------------------------- */
 .dash-collection {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -415,7 +464,9 @@
   gap: 12px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 2px;
+  /* Room for a hovered card to lift and cast its shadow: the strip clips whatever leaves it. */
+  padding: 4px 0 24px;
+  margin: -4px 0 -22px;
 }
 .dash-recent::-webkit-scrollbar { display: none; }
 
@@ -467,7 +518,7 @@
   }
   .dash-collection::-webkit-scrollbar { display: none; }
   .dash-album { width: 150px; flex-shrink: 0; }
-  .dash-recent { margin: 0 -16px; padding: 0 16px 2px; }
+  .dash-recent { margin: -4px -16px -22px; padding: 4px 16px 24px; }
   .dash-recent-item { width: 150px; }
 }
 
@@ -485,3 +536,13 @@
 .dash-also-item.is-done .dash-also-icon { background: var(--t-success); color: #FFFFFF; }
 .dash-also-item.is-done .dash-also-text { color: var(--t-ink-muted); text-decoration: line-through; }
 .dash-also-min { color: var(--t-ink-muted); font-weight: 500; }
+
+/* Albums and videos answer the mouse the way the free plans beside them do. */
+.dash-album-cover { border-radius: 14px; transition: transform 0.18s, box-shadow 0.18s; }
+.dash-album-name, .dash-recent-title, .dash-up-title { transition: color 0.15s; }
+@media (hover: hover) {
+  .dash-album:hover .dash-album-cover, .dash-recent-item:hover .dash-album-cover { transform: translateY(-2px); box-shadow: var(--t-shadow-lift); }
+  .dash-album:hover .dash-album-name, .dash-recent-item:hover .dash-recent-title { color: var(--t-accent); }
+}
+.dash-album:focus-visible, .dash-recent-item:focus-visible { outline: none; }
+.dash-album:focus-visible .dash-album-cover, .dash-recent-item:focus-visible .dash-album-cover { outline: 2px solid var(--t-accent); outline-offset: 2px; }

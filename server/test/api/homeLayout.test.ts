@@ -25,12 +25,12 @@ describe('home layout', () => {
   it("keeps each section's settings, within what Home understands", async () => {
     await api.post('/api/settings', { home_layout: {
       order: ['today'], hidden: [],
-      settings: { upcoming: { count: 5 }, collection: { pinned: ['Yoga', 'yt:PL123', 7] }, plans: { mode: 'latest' }, breakdown: { range: 'month' } },
+      settings: { upcoming: { count: 5, layout: 'columns', plans: 'viewed' }, collection: { pinned: ['Yoga', 'yt:PL123', 7] }, plans: { mode: 'latest' }, breakdown: { range: 'month' } },
     } });
     expect((await api.get('/api/settings')).json().home_layout.settings).toEqual({
-      upcoming: { count: 5 }, collection: { pinned: ['Yoga', 'yt:PL123'] }, plans: { mode: 'latest' }, breakdown: { range: 'month' },
+      upcoming: { count: 5, layout: 'columns', plans: 'viewed' }, collection: { pinned: ['Yoga', 'yt:PL123'] }, plans: { mode: 'latest' }, breakdown: { range: 'month' },
     });
-    await api.post('/api/settings', { home_layout: { order: [], hidden: [], settings: { upcoming: { count: 999 }, plans: { mode: 'evil' } } } });
-    expect((await api.get('/api/settings')).json().home_layout.settings).toMatchObject({ upcoming: { count: 2 }, plans: { mode: 'favourites' } });
+    await api.post('/api/settings', { home_layout: { order: [], hidden: [], settings: { upcoming: { count: 999, layout: 'evil', plans: 'evil' }, plans: { mode: 'evil' } } } });
+    expect((await api.get('/api/settings')).json().home_layout.settings).toMatchObject({ upcoming: { count: 2, layout: 'rows', plans: 'both' }, plans: { mode: 'favourites' } });
   });
 });

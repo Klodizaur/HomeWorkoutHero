@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { profileStore } from '../../lib/profileStorage';
 import type { ReactElement } from 'react';
 import { createPortal } from 'react-dom';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, ArrowRight, Ban, Check, FileVideo, Folder, Library, Minus, PartyPopper, Plus,
@@ -24,6 +25,7 @@ import { INTENSITIES, LEVELS, trainingTypeGroup, TRAINING_TYPE_GROUPS } from '..
 import { useTagCatalog } from '../../lib/tagCatalog';
 import { useMetaLabels } from '../../lib/labels';
 import { albumKeyForVideo, isExternalAlbumKey } from '../../lib/paths';
+import { GENERAL_FOLDER } from '../../lib/youtubeFolders';
 import { DEFAULT_PATTERN } from '../WorkoutPatternPicker';
 import RhythmEditor from '../builder/RhythmEditor';
 import { BuilderWeek, createWeek } from '../../lib/builderModel';
@@ -1083,9 +1085,9 @@ function albumCover(key: string, video: Video): string | null {
  * on every video; folder albums are named after the folder, and `'.'` is the
  * library root.
  */
-function albumTitle(key: string, video: Video, t: (k: string, o?: any) => string): string {
+function albumTitle(key: string, video: Video, t: TFunction): string {
   if (isExternalAlbumKey(key)) {
-    return video.external_playlist_title || t('ai.album_imported');
+    return video.external_playlist_title || t(video.external_playlist_id === GENERAL_FOLDER ? 'library.from_youtube' : 'ai.album_imported');
   }
   return key === '.' ? t('ai.album_root') : key;
 }

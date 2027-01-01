@@ -34,7 +34,7 @@ export default function ProfilePicker({ state, onClose, onChanged }: {
   const [asking, setAsking] = useState<ProfileInfo | null>(null);
   // Which message, not its text: shown in whatever language is current.
   const [error, setError] = useState<{ key: string; params?: Record<string, unknown> } | null>(null);
-  const errorText = error ? String(t(error.key, error.params)) : null;
+  const errorText = error ? String(t(error.key, error.params ?? {})) : null;
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const current = state.profiles.find(p => p.id === state.currentId) || null;

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { CSSProperties, PointerEvent, useState } from 'react';
+import { mixColour } from '../../lib/mixColours';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Moon, NotebookPen, Pencil, Smile, Trash2, Trophy, X } from 'lucide-react';
 import { Mood, MoodBadge, MoodFace, MoodPicker, useMoodLabel } from '../mood/Mood';
@@ -280,50 +281,85 @@ export function RestGap({ days }: { days: number }) {
 
 export interface Segment { label: string; value: number }
 
-/** Colours for the shares, darkest first; they come from the theme so every theme reads. */
-const shade = (i: number) => `var(--lg-s${i % 6})`;
 
-export function MixChart({ segments, chart, total }: { segments: Segment[]; chart: 'bars' | 'pie'; total: number }) {
+/**
+ * The shares as a ring, every one of them with its name and number beside it. Pointing at
+ * a slice or its name (or tapping it) lights it up and puts it in the middle.
+ */
+function MixPie({ segments, dimension, total }: { segments: Segment[]; dimension: string; total: number }) {
   const { t } = useTranslation();
-  const max = segments.reduce((m, s) => Math.max(m, s.value), 0);
+  const [pointed, setPointed] = useState<string | null>(null);
   const sum = segments.reduce((a, s) => a + s.value, 0);
+  const slices = segments.map((s, i) => ({ ...s, key: s.label, shade: mixColour(i) }));
+  const lit = slices.find(s => s.key === pointed);
 
-  if (sum === 0) return <p className="lg-empty">{t('profile.no_tagged')}</p>;
+  let acc = 0;
+  const arcs = slices.map(s => {
+    const from = (acc / sum) * 100;
+    acc += s.value;
+    return { ...s, from, to: (acc / sum) * 100 };
+  });
+  const stops = arcs.map(s => {
+    // A hair of space after each slice, so neighbours never run together.
+    const end = arcs.length > 1 ? s.to - Math.min(0.9, (s.to - s.from) * 0.3) : s.to;
+    const shade = lit && lit.key !== s.key ? `color-mix(in srgb, ${s.shade} 22%, transparent)` : s.shade;
+    return `${shade} ${s.from}% ${end}%, transparent ${end}% ${s.to}%`;
+  }).join(', ');
 
-  if (chart === 'pie') {
-    let acc = 0;
-    const stops = segments.map((s, i) => {
-      const from = (acc / sum) * 100;
-      acc += s.value;
-      return `${shade(i)} ${from}% ${(acc / sum) * 100}%`;
-    }).join(', ');
-    return (
-      <div className="lg-pie">
-        <div className="lg-pie-ring" style={{ background: `conic-gradient(${stops})` }}>
-          <div className="lg-pie-hole">
-            <strong>{total}</strong>
-            <span>{t('profile.total')}</span>
-          </div>
-        </div>
-        <div className="lg-legend-list">
-          {segments.map((s, i) => (
-            <div key={s.label}>
-              <i style={{ background: shade(i) }} />
-              <span>{s.label}</span>
-              <b>{s.value}</b>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  /** The slice under the pointer, from its angle around the middle. */
+  const sliceAt = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
+    const far = Math.hypot(x, y) / (box.width / 2);
+    if (far > 1 || far < 0.5) return null;
+    const turn = ((Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1) * 100;
+    return arcs.find(s => turn >= s.from && turn < s.to)?.key ?? null;
+  };
 
   return (
-    <div className="lg-bars">
+    <div className="lg-pie" data-dim={dimension} onPointerLeave={() => setPointed(null)}>
+      <div className="lg-pie-ring" onPointerMove={e => setPointed(sliceAt(e))} onPointerDown={e => setPointed(sliceAt(e))}>
+        <div className="lg-pie-arc" style={{ background: `conic-gradient(${stops})` }} />
+        <div className="lg-pie-hole">
+          <strong>{lit ? `${Math.round((lit.value / sum) * 100)}%` : total}</strong>
+          <span>{lit ? lit.label : t('profile.total')}</span>
+        </div>
+      </div>
+      <div className="lg-legend-list">
+        {slices.map(s => (
+          <button
+            key={s.key}
+            type="button"
+            className={lit ? (lit.key === s.key ? 'is-lit' : 'is-dim') : ''}
+            onPointerEnter={() => setPointed(s.key)}
+            onFocus={() => setPointed(s.key)}
+            onBlur={() => setPointed(null)}
+            onClick={() => setPointed(s.key)}
+          >
+            <i style={{ background: s.shade }} />
+            <span>{s.label}</span>
+            <b>{s.value}</b>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One dimension's shares, in that dimension's own family of colours (styles/log.css). */
+export function MixChart({ segments, dimension, chart, total }: { segments: Segment[]; dimension: string; chart: 'bars' | 'pie'; total: number }) {
+  const { t } = useTranslation();
+  const max = segments.reduce((m, s) => Math.max(m, s.value), 0);
+
+  if (max === 0) return <p className="lg-empty">{t('profile.no_tagged')}</p>;
+  if (chart === 'pie') return <MixPie segments={segments} dimension={dimension} total={total} />;
+
+  return (
+    <div className="lg-bars" data-dim={dimension}>
       {segments.map((s, i) => (
-        <div key={s.label} className="lg-bar-row">
+        <div key={s.label} className="lg-bar-row lg-shade" style={{ '--lg-c': mixColour(i) } as CSSProperties}>
           <div className="lg-bar">
-            <span className="lg-bar-fill" style={{ width: `${(s.value / max) * 100}%`, background: shade(i) }} />
+            <span className="lg-bar-fill" style={{ width: `${(s.value / max) * 100}%` }} />
             {/* Two copies of the label: the ink one over the empty track, and one in the
                 fill's own contrasting colour clipped to the fill, so the text reads on
                 both halves wherever the bar happens to end. */}
@@ -331,7 +367,7 @@ export function MixChart({ segments, chart, total }: { segments: Segment[]; char
             <span
               className="lg-bar-label lg-bar-label--fill"
               aria-hidden="true"
-              style={{ clipPath: `inset(0 ${100 - (s.value / max) * 100}% 0 0)`, color: `var(--lg-on${i % 6})` }}
+              style={{ clipPath: `inset(0 ${100 - (s.value / max) * 100}% 0 0)` }}
             >
               {s.label}
             </span>

@@ -5,6 +5,46 @@ All notable changes to HomeWorkoutHero (called MyFitnessPlan up to 2.2.0) are do
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2027-01-01
+
+A new look with a glass effect, YouTube search and single videos, a Home that's easier to arrange, and an important security fix. Updating keeps all your plans, videos and progress.
+
+### Added
+
+- **Single YouTube videos**: add one video, not just a playlist. It goes in "From YouTube", a new folder or one you already have.
+- **Search YouTube** right in "Add from YouTube": tick the videos you want, pick a folder and add them all at once. Pasting a link still works.
+- **Move YouTube videos between folders**, one or many at a time, and make new folders as you go. Files on your computer stay in their real folders.
+- **Glass effect** in Settings › Appearance: see-through boxes and bars over soft colour, with an optional slowly moving background.
+- **Past seasons** at the end of the free plans library, for holiday plans whose season is over.
+- **Linux**: the desktop app is now built for Linux too, as an AppImage.
+
+### Changed
+
+- **Home's rows of cards** (your collection, recently added, free plans, your plans) run from one edge of the window to the other and settle on a card as you scroll, as on the website. The arrows sit by each heading.
+- **Upcoming** can sit beside the section after it or above it: Customise › Upcoming. Across the page each day is its own card, marked Main plan or Extra plan; point at a title to see that video's picture. It shows your main and extra plan together now, or only the one you're viewing if you prefer. Side by side, the other section stacks its cards into as many rows as the list is tall.
+- **Customise** on Home is one short list beside the page: drag to reorder, switch sections on or off, tap a name for its settings, and watch Home change as you go. Every row has a small picture of its section, and one that's off shows how it would look. Today's workout always stays at the top.
+- Cards on Home all respond to the pointer the same way.
+- **Days with several videos** in the calendar's Tape view list them all in order under the day's card, each with its length and a tick once done, as a list or as a row of cards you scroll sideways.
+- **The calendar with no plan running** lets you pick one of your plans and start it right there, or takes you to Plans if you have none yet.
+- Language has its own tab in Settings, with flags, and About is now called Info.
+- **New profiles start in Pastel Orange**, and the first setup lets you turn on the glass effect and its moving background too. Your own theme stays as it is.
+- The desktop app runs on a current version of Electron (45, up from 33), which gets security fixes again. On a Mac it now needs macOS 13 or newer.
+- YouTube playlists and videos are added much faster in the desktop app: every step used to wait about 12 seconds for the YouTube tool to start.
+- The libraries the app runs on are all on current versions, with no known security warnings left.
+- Slimmer scrollbars, and on a Mac the page's own floats over the edge instead of taking a strip of the window.
+- **What you trained** in the Log: Type, Body, Gear and Intensity each have their own family of colours that suits your theme (reds to yellows, greens, blues, purples), and no colour repeats any more. Point at a slice of the pie, or tap it, to see its name and share. With the glass effect on, the bars and the pie are glass too.
+- Seasonal plans come and go on the same dates as on the website.
+- The Watermelon and Pumpkin Patch themes no longer have seeds and pumpkins in the background.
+
+### Fixed
+
+- **Security: update if you use "Share on Local Network".** Another device on the same network could open files from the app's own folder, including its database, without signing in. That's closed, and every earlier version had it.
+- Videos shorter than 30 seconds get a picture too.
+- The scrollbar in the first setup, the profile picker and the plan builder sits at the edge of the window.
+- The browser's own bar and the edge by the scrollbar follow the theme instead of staying dark blue.
+- Home opens in one go: today's workout no longer slides off behind the menu while the page loads, and rearranged sections glide to their new place.
+- The "add plans" button on an empty Plans page is centred, and the phone's bottom menu is evenly spaced.
+
 ## [2.4.0] - 2026-12-02
 
 The biggest update yet: a library of free, ready-made plans, plans for the season, YouTube albums you can refresh any time, themes, smarter tags, mood tracking and a Home you can arrange yourself. Updating keeps all your plans, videos and progress.

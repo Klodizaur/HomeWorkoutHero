@@ -9,12 +9,15 @@ import { useTranslation } from 'react-i18next';
 import { Check, X } from 'lucide-react';
 import { FreePlan, PlanCover, PlanStats } from './FreePlansLibrary';
 import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
+import { currentPlans } from '../../lib/planSeasons';
 import PlanFacts from './PlanFacts';
+import ScrollRow from '../home/ScrollRow';
 import '../../styles/freeplans.css';
 
-const SHOWN = 4;
 
-export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
+export default function FreePlansStrip({ count = 4, onOpen, onBrowse, onHide }: {
+  /** How many plans: four in a row on the Plans page, more where the row scrolls. */
+  count?: number;
   /** Open the library on one plan's preview. */
   onOpen: (slug: string) => void;
   onBrowse: () => void;
@@ -33,10 +36,10 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
     return () => { live = false; };
   }, []);
 
-  if (!plans || plans.length === 0) return null;
   const pl = i18n.language?.startsWith('pl');
-  // The feed lists the newest first; plans in the app's language lead.
-  const shown = inLanguageFirst(plans, appLangCode(i18n.language)).slice(0, SHOWN);
+  // The feed lists the newest first; plans in the app's language lead. Past holidays' stay in the library.
+  const shown = inLanguageFirst(currentPlans(plans || []), appLangCode(i18n.language)).slice(0, count);
+  if (shown.length === 0) return null;
 
   return (
     <section className="fps" aria-label={t('free_plans.title')}>
@@ -49,7 +52,7 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
           </button>
         )}
       </div>
-      <div className="fps-row">
+      <ScrollRow className="fps-row">
         {shown.map(p => (
           <button key={p.slug} type="button" className="fps-card" onClick={() => onOpen(p.slug)}>
             <span className="fpl-cover fps-cover">
@@ -64,7 +67,7 @@ export default function FreePlansStrip({ onOpen, onBrowse, onHide }: {
             </span>
           </button>
         ))}
-      </div>
+      </ScrollRow>
     </section>
   );
 }

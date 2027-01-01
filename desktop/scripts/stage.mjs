@@ -4,12 +4,12 @@
  *
  *   .build/client/dist  -> the built React UI (served via the app:// protocol)
  *   .build/server       -> compiled server (dist) + package.json + PRODUCTION
- *                          node_modules, with better-sqlite3 rebuilt for Electron
+ *                          node_modules
  *   .build/ffmpeg       -> a static ffmpeg binary (for thumbnail generation)
- *   .build/yt-dlp       -> a standalone yt-dlp binary (for YouTube playlists)
+ *   .build/yt-dlp       -> standalone yt-dlp, program and libraries (for YouTube)
  *
- * Native modules are rebuilt for the SAME OS/arch this script runs on, which is
- * why Windows installers must be built on Windows (see the CI workflow).
+ * Binaries (better-sqlite3, ffmpeg, yt-dlp) are for the OS this script runs on,
+ * which is why Windows installers must be built on Windows (see the CI workflow).
  */
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -29,9 +29,6 @@ const STAGE_FFMPEG = path.join(BUILD, 'ffmpeg');
 const STAGE_YTDLP = path.join(BUILD, 'yt-dlp');
 
 const electronVersion = require(path.join(DESKTOP, 'node_modules', 'electron', 'package.json')).version;
-// Invoke @electron/rebuild via node + its CLI entry (cross-platform; the .bin
-// shim name differs on Windows, so we call the JS directly).
-const rebuildCli = path.join(DESKTOP, 'node_modules', '@electron', 'rebuild', 'lib', 'cli.js');
 
 function run(cmd, cwd) {
   console.log(`\n$ ${cmd}\n  (cwd=${cwd})`);
@@ -62,8 +59,15 @@ console.log('- server/dist + package.json staged');
 // 3) Production dependencies for the server (isolated install, no workspace hoisting)
 run('npm install --omit=dev --no-audit --no-fund --no-package-lock', STAGE_SERVER);
 
-// 4) Rebuild native modules (better-sqlite3) against Electron's ABI
-run(`node "${rebuildCli}" -v ${electronVersion} -m . -f`, STAGE_SERVER);
+// 4) better-sqlite3 ships a ready-made binary per platform that works in Electron
+//    as it is, so nothing is compiled. Keep this platform's, drop the rest.
+const sqlite = path.join(STAGE_SERVER, 'node_modules', 'better-sqlite3');
+const prebuilds = path.join(sqlite, 'prebuilds');
+const ours = fs.readdirSync(prebuilds).filter(name => name.startsWith(`${process.platform}-`));
+if (ours.length === 0) throw new Error(`better-sqlite3 has no binary for ${process.platform}`);
+for (const name of fs.readdirSync(prebuilds)) if (!ours.includes(name)) fs.rmSync(path.join(prebuilds, name));
+for (const source of ['deps', 'src']) fs.rmSync(path.join(sqlite, source), { recursive: true, force: true });
+console.log(`- better-sqlite3 staged (${ours.join(', ')})`);
 
 // 5) Bundle a static ffmpeg binary (the server shells out to `ffmpeg` for thumbnails)
 const ffmpegSrc = require('ffmpeg-static');
@@ -87,11 +91,15 @@ console.log('- ffmpeg staged (' + ffmpegName + ')');
 //    server/src/external/index.ts for the matching server-side removal.
 //    ---------------------------------------------------------------------
 //
+//    The unpacked builds (.zip), not the single-file ones: a single file unpacks
+//    itself again on every run, which on a Mac takes 12 seconds before it even
+//    starts, for every search and every video added.
+//
 //    Set YTDLP_VERSION to pin a release (e.g. "2025.01.15") instead of latest.
 const YTDLP_ASSETS = {
-  darwin: 'yt-dlp_macos',   // universal2, self-contained
-  win32: 'yt-dlp.exe',
-  linux: 'yt-dlp_linux',
+  darwin: 'yt-dlp_macos.zip',   // universal2
+  win32: 'yt-dlp_win.zip',
+  linux: 'yt-dlp_linux.zip',
 };
 
 async function fetchBuffer(url, label) {
@@ -127,14 +135,45 @@ async function stageYtDlp() {
     throw new Error(`yt-dlp checksum mismatch\n  expected ${expected}\n  got      ${actual}`);
   }
 
-  // Written under the plain name because the server invokes `yt-dlp` on PATH.
+  const zip = path.join(BUILD, asset);
+  fs.writeFileSync(zip, binary);
+  if (process.platform === 'linux') run(`unzip -q "${zip}" -d "${STAGE_YTDLP}"`, BUILD);
+  else {
+    // Windows' own tar reads zips; a Git Bash one found first on PATH doesn't.
+    const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+    run(`"${tar}" -xf "${zip}" -C "${STAGE_YTDLP}"`, BUILD);
+  }
+  fs.rmSync(zip);
+
+  // Under the plain name, because the server invokes `yt-dlp` on PATH.
   const destName = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
+  const program = fs.readdirSync(STAGE_YTDLP).find(name => /^yt-dlp[^/]*$/.test(name));
+  if (!program) throw new Error(`No yt-dlp program inside ${asset}`);
   const dest = path.join(STAGE_YTDLP, destName);
-  fs.writeFileSync(dest, binary);
+  if (program !== destName) fs.renameSync(path.join(STAGE_YTDLP, program), dest);
   if (process.platform !== 'win32') fs.chmodSync(dest, 0o755);
 
-  const mb = (binary.length / 1024 / 1024).toFixed(1);
-  console.log(`- yt-dlp staged (${destName}, ${mb} MB, sha256 verified)`);
+  if (process.platform === 'darwin') relinkPython(path.join(STAGE_YTDLP, '_internal'));
+
+  console.log(`- yt-dlp staged (${destName}, sha256 verified)`);
+}
+
+/**
+ * The Mac zip holds whole copies where a framework has links: Python four times
+ * over, which macOS also refuses to sign as part of an app. Put the links back.
+ */
+function relinkPython(internal) {
+  const framework = path.join(internal, 'Python.framework');
+  if (!fs.existsSync(framework)) return;
+  const versions = path.join(framework, 'Versions');
+  const version = fs.readdirSync(versions).find(name => name !== 'Current');
+  const link = (at, target) => {
+    fs.rmSync(at, { recursive: true, force: true });
+    fs.symlinkSync(target, at);
+  };
+  link(path.join(versions, 'Current'), version);
+  for (const name of ['Python', 'Resources']) link(path.join(framework, name), `Versions/Current/${name}`);
+  link(path.join(internal, 'Python'), `Python.framework/Versions/${version}/Python`);
 }
 
 await stageYtDlp();

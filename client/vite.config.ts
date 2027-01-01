@@ -5,7 +5,14 @@ import path from "node:path";
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { "@": path.resolve(__dirname, "src") },
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
+  },
+  build: {
+    // Older phones and TVs: Vite's own list moved on to much newer browsers.
+    target: ["es2020", "chrome87", "edge88", "firefox78", "safari14"],
+    // Vite's default minifier drops `backdrop-filter` where a -webkit- twin sits
+    // beside it, which turns the glass look off in the built app.
+    cssMinify: "esbuild",
   },
   server: {
     port: 5173,

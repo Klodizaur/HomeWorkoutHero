@@ -1,49 +1,47 @@
 /** Redesign: Log — history, activity calendar, breakdown and plans. */
 
-.lg {
-  --lg-s0: var(--t-ink);
-  --lg-s1: color-mix(in srgb, var(--t-ink) 60%, var(--t-accent));
-  --lg-s2: var(--t-accent);
-  --lg-s3: color-mix(in srgb, var(--t-accent) 65%, var(--t-band-even));
-  --lg-s4: color-mix(in srgb, var(--t-accent) 35%, var(--t-band-even));
-  --lg-s5: var(--t-band-odd);
-  /* Text on each shade: light on the two dark ones, ink on the rest. */
-  --lg-on0: var(--t-on-ink);
-  --lg-on1: var(--t-on-ink);
-  --lg-on2: var(--t-ink);
-  --lg-on3: var(--t-ink);
-  --lg-on4: var(--t-ink);
-  --lg-on5: var(--t-ink);
-}
+/* What you trained: each tab has one family of related colours (reds to yellows, greens to
+   teals, blues, purples to pinks) and never mixes two, so a theme stays itself and the tabs
+   stay apart. Inside a family every colour is picked to be as unlike the ones before it
+   as it can, the first being the tab's main one: shades of a single colour looked tidy,
+   but nobody could match a slice to its name. Biggest share first (lib/mixColours.ts). */
+.lg [data-dim='type'] { --lg-1: #D76200; --lg-2: #5B2512; --lg-3: #FADD68; --lg-4: #AC1730; --lg-5: #F8A4A3; --lg-6: #D6B603; --lg-7: #FA676E; --lg-8: #FCCCAB; --lg-9: #E18F37; --lg-10: #D73246; --lg-11: #86370C; --lg-12: #F4AD67; --lg-13: #AF4E1D; --lg-14: #831826; --lg-15: #F5886B; --lg-16: #FBC031; }
+.lg [data-dim='body'] { --lg-1: #03A14A; --lg-2: #333D0D; --lg-3: #85EDDF; --lg-4: #2C7068; --lg-5: #A7BC61; --lg-6: #227702; --lg-7: #28BDAD; --lg-8: #CDE387; --lg-9: #27998D; --lg-10: #4D591D; --lg-11: #64BF25; --lg-12: #728426; --lg-13: #71D6A3; --lg-14: #02544C; --lg-15: #7EA10F; --lg-16: #17895B; }
+.lg [data-dim='equipment'] { --lg-1: #B257D7; --lg-2: #FFCDED; --lg-3: #62123E; --lg-4: #ADA4F9; --lg-5: #542EB7; --lg-6: #FD74B7; --lg-7: #9F0F80; --lg-8: #4F0D75; --lg-9: #D23C8D; --lg-10: #7955BF; --lg-11: #CE79FD; --lg-12: #FEA4D2; --lg-13: #8A70FC; --lg-14: #750894; --lg-15: #CBC1FE; --lg-16: #CD67B7; }
+.lg [data-dim='intensity'] { --lg-1: #0289EA; --lg-2: #0B3C58; --lg-3: #93E7F8; --lg-4: #423FC4; --lg-5: #9CAAFD; --lg-6: #09707F; --lg-7: #21B8D0; --lg-8: #001E9D; --lg-9: #3E94A4; --lg-10: #5A60E6; --lg-11: #184C8D; --lg-12: #BEC7F9; --lg-13: #1B6AB6; --lg-14: #778FFA; --lg-15: #0A5763; --lg-16: #43A6EE; }
+[data-theme='pastel-pink'] .lg [data-dim='type'] { --lg-1: #E0579A; --lg-2: #68120F; --lg-3: #FBCEF3; --lg-4: #8E128E; --lg-5: #FB998C; --lg-6: #BB0522; --lg-7: #F983F7; --lg-8: #5B0F5B; --lg-9: #E6443A; --lg-10: #B542B5; --lg-11: #8B0F49; --lg-12: #FBA4D7; --lg-13: #C02272; --lg-14: #F17074; --lg-15: #D762D5; --lg-16: #F5B9B8; }
+[data-theme='pastel-pink'] .lg [data-dim='body'] { --lg-1: #0289EA; --lg-2: #0B3C58; --lg-3: #93E7F8; --lg-4: #423FC4; --lg-5: #9CAAFD; --lg-6: #09707F; --lg-7: #21B8D0; --lg-8: #001E9D; --lg-9: #3E94A4; --lg-10: #5A60E6; --lg-11: #184C8D; --lg-12: #BEC7F9; --lg-13: #1B6AB6; --lg-14: #778FFA; --lg-15: #0A5763; --lg-16: #43A6EE; }
+[data-theme='pastel-pink'] .lg [data-dim='equipment'] { --lg-1: #C9690C; --lg-2: #68111C; --lg-3: #F9DA9D; --lg-4: #BA022F; --lg-5: #FB9797; --lg-6: #E3C327; --lg-7: #FB5663; --lg-8: #E19B34; --lg-9: #8D3D14; --lg-10: #FCBFBE; --lg-11: #C74A51; --lg-12: #FDB171; --lg-13: #F4741E; --lg-14: #900E26; --lg-15: #AF4E1D; --lg-16: #EF7F72; }
+[data-theme='pastel-pink'] .lg [data-dim='intensity'] { --lg-1: #03A14A; --lg-2: #333D0D; --lg-3: #85EDDF; --lg-4: #2C7068; --lg-5: #A7BC61; --lg-6: #227702; --lg-7: #28BDAD; --lg-8: #CDE387; --lg-9: #27998D; --lg-10: #4D591D; --lg-11: #64BF25; --lg-12: #728426; --lg-13: #71D6A3; --lg-14: #02544C; --lg-15: #7EA10F; --lg-16: #17895B; }
+[data-theme='sky-blue'] .lg [data-dim='type'] { --lg-1: #2B93D0; --lg-2: #290E9B; --lg-3: #93E7F8; --lg-4: #145D69; --lg-5: #A0ACF1; --lg-6: #2456D3; --lg-7: #103962; --lg-8: #6A73FB; --lg-9: #21B8D0; --lg-10: #077A99; --lg-11: #323FA2; --lg-12: #5DCDFA; --lg-13: #7B91EE; --lg-14: #205F9F; --lg-15: #1E78E1; --lg-16: #3E94A4; }
+[data-theme='sky-blue'] .lg [data-dim='body'] { --lg-1: #03A14A; --lg-2: #333D0D; --lg-3: #85EDDF; --lg-4: #2C7068; --lg-5: #A7BC61; --lg-6: #227702; --lg-7: #28BDAD; --lg-8: #CDE387; --lg-9: #27998D; --lg-10: #4D591D; --lg-11: #64BF25; --lg-12: #728426; --lg-13: #71D6A3; --lg-14: #02544C; --lg-15: #7EA10F; --lg-16: #17895B; }
+[data-theme='sky-blue'] .lg [data-dim='equipment'] { --lg-1: #B257D7; --lg-2: #FFCDED; --lg-3: #62123E; --lg-4: #ADA4F9; --lg-5: #542EB7; --lg-6: #FD74B7; --lg-7: #9F0F80; --lg-8: #4F0D75; --lg-9: #D23C8D; --lg-10: #7955BF; --lg-11: #CE79FD; --lg-12: #FEA4D2; --lg-13: #8A70FC; --lg-14: #750894; --lg-15: #CBC1FE; --lg-16: #CD67B7; }
+[data-theme='sky-blue'] .lg [data-dim='intensity'] { --lg-1: #C9690C; --lg-2: #FEDD4D; --lg-3: #68111C; --lg-4: #F8A4A3; --lg-5: #BA022F; --lg-6: #EE9E10; --lg-7: #F44F5D; --lg-8: #F7D0A6; --lg-9: #8D3D14; --lg-10: #F67D51; --lg-11: #C74A51; --lg-12: #DFC34B; --lg-13: #900E26; --lg-14: #AF4E1D; --lg-15: #CD8817; --lg-16: #F9A96F; }
+[data-theme='watermelon'] .lg [data-dim='type'] { --lg-1: #DC2F4B; --lg-2: #FED6AD; --lg-3: #5B260D; --lg-4: #E88B0E; --lg-5: #94045D; --lg-6: #FC82BC; --lg-7: #9B3C00; --lg-8: #F7A695; --lg-9: #D25D96; --lg-10: #68013F; --lg-11: #FA6865; --lg-12: #BD247B; --lg-13: #D25F26; --lg-14: #F6BFD6; --lg-15: #B2203F; --lg-16: #F8AB4F; }
+[data-theme='watermelon'] .lg [data-dim='body'] { --lg-1: #03A14A; --lg-2: #333D0D; --lg-3: #8CF4E5; --lg-4: #2C7068; --lg-5: #A9BB71; --lg-6: #227702; --lg-7: #1AB6A7; --lg-8: #CDE387; --lg-9: #64BF25; --lg-10: #399186; --lg-11: #5ED7B5; --lg-12: #4D591D; --lg-13: #6C862C; --lg-14: #02544C; --lg-15: #8EA432; --lg-16: #098356; }
+[data-theme='watermelon'] .lg [data-dim='equipment'] { --lg-1: #B257D7; --lg-2: #FFCDED; --lg-3: #62123E; --lg-4: #ADA4F9; --lg-5: #542EB7; --lg-6: #FD74B7; --lg-7: #9F0F80; --lg-8: #4F0D75; --lg-9: #D23C8D; --lg-10: #7955BF; --lg-11: #CE79FD; --lg-12: #FEA4D2; --lg-13: #8A70FC; --lg-14: #750894; --lg-15: #CBC1FE; --lg-16: #CD67B7; }
+[data-theme='watermelon'] .lg [data-dim='intensity'] { --lg-1: #0289EA; --lg-2: #A8EBF9; --lg-3: #0B3C58; --lg-4: #A0ACF1; --lg-5: #423FC4; --lg-6: #3CA8BC; --lg-7: #001E9D; --lg-8: #167685; --lg-9: #49D2EA; --lg-10: #125492; --lg-11: #5A60E6; --lg-12: #58A2F2; --lg-13: #0F72BB; --lg-14: #0A5763; --lg-15: #2F8BAF; --lg-16: #2D399C; }
+[data-theme='midnight'] .lg [data-dim='type'] { --lg-1: #3B82F6; --lg-2: #A8EBF9; --lg-3: #0A5763; --lg-4: #4BB5C9; --lg-5: #3D38BD; --lg-6: #06899D; --lg-7: #ACB8FE; --lg-8: #2A68B7; --lg-9: #8795F4; --lg-10: #184C8D; --lg-11: #5559DF; --lg-12: #70D5ED; --lg-13: #0C9EDC; --lg-14: #1B6D87; --lg-15: #51B3FC; --lg-16: #0B81C6; }
+[data-theme='midnight'] .lg [data-dim='body'] { --lg-1: #CC70F2; --lg-2: #822155; --lg-3: #FFCDED; --lg-4: #6443CC; --lg-5: #D94393; --lg-6: #B4ADF4; --lg-7: #A12CA1; --lg-8: #FC82BC; --lg-9: #856AF5; --lg-10: #700E99; --lg-11: #A55DBF; --lg-12: #F3AAD4; --lg-13: #B03E78; --lg-14: #4F26B0; --lg-15: #D76CB7; --lg-16: #A50371; }
+[data-theme='midnight'] .lg [data-dim='equipment'] { --lg-1: #0FBD59; --lg-2: #0D5951; --lg-3: #B6FBF0; --lg-4: #6C7E1E; --lg-5: #BAD074; --lg-6: #30A093; --lg-7: #66E4C8; --lg-8: #23690D; --lg-9: #E1F79A; --lg-10: #6ABF9A; --lg-11: #237967; --lg-12: #889E2A; --lg-13: #9FF5B7; --lg-14: #229944; --lg-15: #475417; --lg-16: #83B81D; }
+[data-theme='midnight'] .lg [data-dim='intensity'] { --lg-1: #EC7C0E; --lg-2: #900E26; --lg-3: #FCEBB6; --lg-4: #D73246; --lg-5: #FEAAA9; --lg-6: #FBD509; --lg-7: #A84815; --lg-8: #E1AF3B; --lg-9: #FA676E; --lg-10: #FDC588; --lg-11: #D25F26; --lg-12: #FC8E71; --lg-13: #B32035; --lg-14: #D39747; --lg-15: #8E3B1C; --lg-16: #F9A96F; }
+[data-theme='sunset'] .lg [data-dim='type'] { --lg-1: #F97316; --lg-2: #89202B; --lg-3: #FCEBB6; --lg-4: #D73246; --lg-5: #DDBC1A; --lg-6: #F49191; --lg-7: #A84815; --lg-8: #FCC0BB; --lg-9: #FEDD4D; --lg-10: #FB5663; --lg-11: #F6AB6B; --lg-12: #D25F26; --lg-13: #B32035; --lg-14: #CF8F43; --lg-15: #FECF8B; --lg-16: #EE9E10; }
+[data-theme='sunset'] .lg [data-dim='body'] { --lg-1: #CC70F2; --lg-2: #822155; --lg-3: #FFCDED; --lg-4: #6443CC; --lg-5: #D94393; --lg-6: #B4ADF4; --lg-7: #A12CA1; --lg-8: #FC82BC; --lg-9: #856AF5; --lg-10: #700E99; --lg-11: #A55DBF; --lg-12: #F3AAD4; --lg-13: #B03E78; --lg-14: #4F26B0; --lg-15: #D76CB7; --lg-16: #A50371; }
+[data-theme='sunset'] .lg [data-dim='equipment'] { --lg-1: #42A3FD; --lg-2: #0A5763; --lg-3: #A8EBF9; --lg-4: #5053D8; --lg-5: #ACB8FE; --lg-6: #06899D; --lg-7: #0A46A2; --lg-8: #59C2D6; --lg-9: #6E7AE5; --lg-10: #276898; --lg-11: #459EC2; --lg-12: #2973D0; --lg-13: #5CDEFC; --lg-14: #1983FB; --lg-15: #3D38BD; --lg-16: #238DD4; }
+[data-theme='sunset'] .lg [data-dim='intensity'] { --lg-1: #0FBD59; --lg-2: #0D5951; --lg-3: #B6FBF0; --lg-4: #6C7E1E; --lg-5: #BAD074; --lg-6: #30A093; --lg-7: #66E4C8; --lg-8: #23690D; --lg-9: #E1F79A; --lg-10: #6ABF9A; --lg-11: #237967; --lg-12: #889E2A; --lg-13: #9FF5B7; --lg-14: #229944; --lg-15: #475417; --lg-16: #83B81D; }
+[data-theme='forest'] .lg [data-dim='type'] { --lg-1: #10B981; --lg-2: #4D591D; --lg-3: #E2F6A9; --lg-4: #298C01; --lg-5: #5DE4D3; --lg-6: #328B80; --lg-7: #B4C96D; --lg-8: #83963A; --lg-9: #006D63; --lg-10: #73BD00; --lg-11: #A9FEF1; --lg-12: #617209; --lg-13: #63C6AF; --lg-14: #A0EEAA; --lg-15: #219E61; --lg-16: #81BD74; }
+[data-theme='forest'] .lg [data-dim='body'] { --lg-1: #EC7C0E; --lg-2: #FCEBB6; --lg-3: #9E2030; --lg-4: #FEAAA9; --lg-5: #DE394B; --lg-6: #DDBC1A; --lg-7: #AF4E1D; --lg-8: #FA676E; --lg-9: #FEDD4D; --lg-10: #FB9E58; --lg-11: #DA5801; --lg-12: #FDC588; --lg-13: #FE8B85; --lg-14: #D39747; --lg-15: #B93D46; --lg-16: #C5813A; }
+[data-theme='forest'] .lg [data-dim='equipment'] { --lg-1: #42A3FD; --lg-2: #145D69; --lg-3: #A8EBF9; --lg-4: #5053D8; --lg-5: #ACB8FE; --lg-6: #1988A3; --lg-7: #59C2D6; --lg-8: #6E7AE5; --lg-9: #1656A4; --lg-10: #47A5C6; --lg-11: #1276CE; --lg-12: #5CDEFC; --lg-13: #2E6E9E; --lg-14: #1983FB; --lg-15: #2B45C5; --lg-16: #0A8FD1; }
+[data-theme='forest'] .lg [data-dim='intensity'] { --lg-1: #CC70F2; --lg-2: #5742AA; --lg-3: #FFCDED; --lg-4: #B61B75; --lg-5: #B4ADF4; --lg-6: #E8519F; --lg-7: #7F63EE; --lg-8: #FB90C1; --lg-9: #A540BB; --lg-10: #F572DA; --lg-11: #812F89; --lg-12: #BE64BD; --lg-13: #EDB1FB; --lg-14: #B84C91; --lg-15: #CD93FF; --lg-16: #7046CF; }
+[data-theme='pumpkin-patch'] .lg [data-dim='type'] { --lg-1: #FF7A1A; --lg-2: #89202B; --lg-3: #FCEBB6; --lg-4: #D73246; --lg-5: #DDBC1A; --lg-6: #BE7B33; --lg-7: #FDB5B4; --lg-8: #A84815; --lg-9: #F36069; --lg-10: #FEDD4D; --lg-11: #FE8B85; --lg-12: #F7C885; --lg-13: #D39747; --lg-14: #B32035; --lg-15: #FBA773; --lg-16: #CB591D; }
+[data-theme='pumpkin-patch'] .lg [data-dim='body'] { --lg-1: #0FBD59; --lg-2: #0D5951; --lg-3: #B6FBF0; --lg-4: #6C7E1E; --lg-5: #BAD074; --lg-6: #30A093; --lg-7: #66E4C8; --lg-8: #23690D; --lg-9: #E1F79A; --lg-10: #6ABF9A; --lg-11: #237967; --lg-12: #889E2A; --lg-13: #9FF5B7; --lg-14: #229944; --lg-15: #475417; --lg-16: #83B81D; }
+[data-theme='pumpkin-patch'] .lg [data-dim='equipment'] { --lg-1: #CC70F2; --lg-2: #822155; --lg-3: #FFCDED; --lg-4: #6443CC; --lg-5: #D94393; --lg-6: #B4ADF4; --lg-7: #A12CA1; --lg-8: #FC82BC; --lg-9: #856AF5; --lg-10: #700E99; --lg-11: #A55DBF; --lg-12: #F3AAD4; --lg-13: #B03E78; --lg-14: #4F26B0; --lg-15: #D76CB7; --lg-16: #A50371; }
+[data-theme='pumpkin-patch'] .lg [data-dim='intensity'] { --lg-1: #42A3FD; --lg-2: #0A5763; --lg-3: #A8EBF9; --lg-4: #5053D8; --lg-5: #ACB8FE; --lg-6: #06899D; --lg-7: #0A46A2; --lg-8: #59C2D6; --lg-9: #6E7AE5; --lg-10: #276898; --lg-11: #459EC2; --lg-12: #2973D0; --lg-13: #5CDEFC; --lg-14: #1983FB; --lg-15: #3D38BD; --lg-16: #238DD4; }
+/* Text on a bar: white on the deep colours, near-black on the light ones. */
+.lg-shade { --lg-on: color(from var(--lg-c) srgb-linear clamp(0.003, (0.185 - 0.2126 * r - 0.7152 * g - 0.0722 * b) * 1000, 1) clamp(0.003, (0.185 - 0.2126 * r - 0.7152 * g - 0.0722 * b) * 1000, 1) clamp(0.003, (0.185 - 0.2126 * r - 0.7152 * g - 0.0722 * b) * 1000, 1)); }
+/* Forest's own track is as light as its deep colours. */
+[data-theme='forest'] .lg .lg-bar { background: var(--t-surface); }
 
-/* Watermelon has pink, red and two greens to draw from, so its chart uses them
-   instead of shades of one dark. */
-[data-theme='watermelon'] .lg {
-  --lg-s0: #C81E5B;
-  --lg-s1: #2F8F5B;
-  --lg-s2: #DC2F4B;
-  --lg-s3: #7CCB9B;
-  --lg-s4: #F08A9C;
-  --lg-s5: #F7D2D8;
-  --lg-on0: #FFFFFF;
-  --lg-on1: #FFFFFF;
-  --lg-on2: #FFFFFF;
-}
-
-/* Pumpkin Patch: pumpkin oranges with a vine green, down to the dark field. */
-[data-theme='pumpkin-patch'] .lg {
-  --lg-s0: #FF7A1A;
-  --lg-s1: #7FA84A;
-  --lg-s2: #FFB466;
-  --lg-s3: #B8500F;
-  --lg-s4: #5C3B24;
-  --lg-s5: var(--t-band-odd);
-  --lg-on0: #1A0D04;
-  --lg-on1: #13200A;
-  --lg-on2: #1A0D04;
-  --lg-on3: #FFF1E3;
-  --lg-on4: #FFF1E3;
-}
 [data-theme='pumpkin-patch'] .lg-trophy { color: #1A0D04; }
 
 .lg-page { padding-top: 32px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 28px; }
@@ -176,18 +174,22 @@
 .lg-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; align-items: center; gap: 10px; }
 .lg-bar-row b { text-align: right; font-size: 15px; }
 .lg-bar { position: relative; height: 32px; border-radius: 10px; background: var(--t-tint); overflow: hidden; }
-.lg-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 10px; }
+.lg-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 10px; background: var(--lg-c); }
 .lg-bar-label { position: relative; height: 100%; display: flex; align-items: center; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--t-ink); white-space: nowrap; }
-.lg-bar-label--fill { position: absolute; inset: 0; }
+.lg-bar-label--fill { position: absolute; inset: 0; color: var(--lg-on); }
 
 .lg-pie { display: flex; align-items: center; gap: 20px; }
-.lg-pie-ring { width: 132px; height: 132px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
-.lg-pie-hole { width: 84px; height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; background: var(--t-page); }
+.lg-pie-ring { position: relative; width: 148px; height: 148px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+/* A real hole, so whatever is behind the page shows through it. */
+.lg-pie-arc { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(closest-side, transparent 63.5%, #000 64.5%); mask: radial-gradient(closest-side, transparent 63.5%, #000 64.5%); }
+.lg-pie-hole { position: relative; width: 78px; text-align: center; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .lg-pie-hole strong { font-size: 24px; line-height: 1; }
-.lg-pie-hole span { margin-top: 3px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--t-ink-muted); }
-.lg-legend-list { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.lg-legend-list div { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.lg-legend-list i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.lg-pie-hole span { margin-top: 3px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.2; text-transform: uppercase; color: var(--t-ink-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lg-legend-list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lg-legend-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: default; transition: opacity 0.15s, background-color 0.15s; }
+.lg-legend-list button.is-lit { background: color-mix(in srgb, var(--t-ink) 8%, transparent); }
+.lg-legend-list button.is-dim { opacity: 0.5; }
+.lg-legend-list i { width: 14px; height: 14px; border-radius: 5px; flex-shrink: 0; }
 .lg-legend-list span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* --- Plans ----------------------------------------------------------------------------------- */

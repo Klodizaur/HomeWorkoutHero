@@ -33,13 +33,30 @@ extraResources:
     to: client/dist
   - from: .build/server
     to: server
+  # Named on its own: electron-builder leaves out a node_modules at the top of a
+  # folder it copies, without a word (scripts/check-pack.cjs makes sure it's there).
+  - from: .build/server/node_modules
+    to: server/node_modules
   - from: .build/ffmpeg
     to: ffmpeg
   # Remove this entry (and its stage.mjs block) to stop shipping yt-dlp.
   - from: .build/yt-dlp
     to: yt-dlp
 
+afterPack: scripts/check-pack.cjs
+
 mac:
+  # Signed "ad hoc", without an Apple certificate: macOS refuses to show an
+  # unsigned app's notifications, so the daily reminder needs it. The hardened
+  # runtime is only for notarized apps, and without a certificate it would stop
+  # the app from loading its own libraries.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  # yt-dlp's own files come signed already.
+  signIgnore:
+    - /Resources/yt-dlp/
+  minimumSystemVersion: '13.0'
   target:
     - dmg
   category: public.app-category.healthcare-fitness
@@ -59,8 +76,13 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
 
+# The older AppImage format needs libfuse2, which current Ubuntu doesn't have.
+toolsets:
+  appimage: 1.0.3
+
 linux:
   target:
     - AppImage
+  artifactName: ${productName}-${version}-${arch}.${ext}
   category: Utility
   icon: build/icon.png

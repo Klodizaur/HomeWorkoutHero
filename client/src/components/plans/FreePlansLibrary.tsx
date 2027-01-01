@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { profileStore } from '../../lib/profileStorage';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowLeft, CalendarRange, Check, ChevronRight, Clock, Dumbbell, Flame, Footprints, HeartPulse, LayoutGrid,
+  Activity, Archive, ArrowLeft, CalendarRange, Check, ChevronRight, Clock, Dumbbell, Flame, Footprints, HeartPulse, LayoutGrid,
   Leaf, Library, List, ListPlus, Loader2, Music, PersonStanding, Play, Plus, RefreshCw, Search, SlidersHorizontal,
   Smile, Sparkles, Timer, Waves, WifiOff, X,
 } from 'lucide-react';
@@ -22,6 +22,7 @@ import Modal, { CloseButton } from '../modal/Modal';
 import { useMetaLabels } from '../../lib/labels';
 import PlanFacts, { PLAN_FLAGS, PLAN_LEVELS, PlanFactsData } from './PlanFacts';
 import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
+import { isArchived, seasonTheme } from '../../lib/planSeasons';
 import '../../styles/freeplans.css';
 
 /** A language's own name in the app's language ("pl" → "Polish" / "Polski"). */
@@ -34,9 +35,11 @@ function languageName(code: string, uiLang: string): string {
   }
 }
 
-/** Every category a plan is listed under: a plan mixing kinds (yoga and dance) is under each. */
-export const catsOf = (p: { category: string | null; categories?: string[] }): string[] =>
+/** The categories a plan's author gave it. */
+const ownCatsOf = (p: FreePlan): string[] =>
   p.categories && p.categories.length ? p.categories : p.category ? [p.category] : [];
+/** Every category a plan is listed under: a plan mixing kinds (yoga and dance) is under each; a past holiday's only under Past seasons. */
+const catsOf = (p: FreePlan): string[] => (isArchived(p) ? [ARCHIVE] : ownCatsOf(p));
 
 export interface FreePlan extends PlanFactsData {
   /** Every category it's listed under (newer feeds); `category` is the first. */
@@ -87,7 +90,7 @@ const VIEW_KEY = 'freePlansView';
 /** The main categories, in the order they're shown (the plans feed allows only these).
  *  What's inside a plan (Yoga, HIIT…) is the Workout type filter, from its videos. */
 const MAIN_CATEGORIES = ['reduction', 'strength', 'cardio', 'dance', 'low-impact', 'stretching', 'yoga', 'balance', 'kids'];
-const mainRank = (c: string) => { if (c === SEASON) return -1; const i = MAIN_CATEGORIES.indexOf(c); return i === -1 ? 99 : i; };
+const mainRank = (c: string) => { if (c === SEASON) return -1; if (c === ARCHIVE) return 100; const i = MAIN_CATEGORIES.indexOf(c); return i === -1 ? 99 : i; };
 
 /**
  * In season (as on the website): plans built around this time of year —
@@ -96,16 +99,8 @@ const mainRank = (c: string) => { if (c === SEASON) return -1; const i = MAIN_CA
  * back by themselves when it's over.
  */
 const SEASON = '__season';
-const SEASONS: [theme: string, from: string, to: string][] = [
-  ['christmas', '11-15', '12-31'], ['halloween', '10-01', '10-31'], ['valentines', '01-25', '02-14'], ['easter', '03-01', '04-25'],
-  ['new_year', '12-27', '01-15'], ['summer', '06-01', '08-31'], ['winter', '12-01', '02-28'],
-];
-/** The season now that some plan is themed for (the first, when two overlap), or null. */
-export function seasonTheme(plans: { tags: { themes?: string[] } }[], now = new Date()): string | null {
-  const md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const current = SEASONS.filter(([, from, to]) => (from <= to ? md >= from && md <= to : md >= from || md <= to));
-  return current.map(([theme]) => theme).find(theme => plans.some(p => (p.tags.themes || []).includes(theme))) ?? null;
-}
+/** Past holidays' plans, last of all (see lib/planSeasons). */
+const ARCHIVE = '__archive';
 type TagGroup = 'trainingType';
 type Filters = { level: string[]; focus: string[]; flags: string[]; lang: string[]; trainingType: string[]; session: string[]; length: string[]; equip: string[]; theme: string[] };
 const NO_FILTERS: Filters = { level: [], focus: [], flags: [], lang: [], trainingType: [], session: [], length: [], equip: [], theme: [] };
@@ -117,7 +112,7 @@ const themesOf = (p: FreePlan): string[] => p.tags.themes || [];
 /** Each main category's picture, as on the website. */
 const CATEGORY_ICONS: Record<string, typeof Flame> = {
   reduction: Flame, strength: Dumbbell, cardio: HeartPulse, dance: Music, 'low-impact': Footprints,
-  stretching: Waves, yoga: Leaf, balance: PersonStanding, kids: Smile, [SEASON]: Sparkles,
+  stretching: Waves, yoga: Leaf, balance: PersonStanding, kids: Smile, [SEASON]: Sparkles, [ARCHIVE]: Archive,
 };
 const SESSION_BUCKETS: { key: string; test: (minutes: number) => boolean }[] = [
   { key: 'short', test: m => m <= 20 },
@@ -247,8 +242,8 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
   // Categories are short codes ("movement breaks"); one this version doesn't
   // know yet shows as written, but always capitalised.
   const season = useMemo(() => seasonTheme(plans), [plans]);
-  const inSeason = (p: FreePlan) => season !== null && themesOf(p).includes(season);
-  const categoryLabel = (key: string) => key === SEASON ? labels.theme(season || '') :
+  const inSeason = (p: FreePlan) => season !== null && !isArchived(p) && themesOf(p).includes(season);
+  const categoryLabel = (key: string) => key === SEASON ? labels.theme(season || '') : key === ARCHIVE ? t('free_plans.past_seasons') :
     t(`plans.category_${key.trim().toLowerCase().replace(/\s+/g, '_')}`, { defaultValue: key.charAt(0).toUpperCase() + key.slice(1) });
 
   const categories = useMemo(() => {
@@ -256,8 +251,9 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
     for (const p of plans) for (const c of catsOf(p)) counts.set(c, (counts.get(c) || 0) + 1);
     // A category every plan has filters nothing: it stays out of the row (as on the website).
     const seasonal = plans.filter(inSeason).length;
+    const current = plans.filter(p => !isArchived(p)).length;
     return [...counts.entries(), ...(seasonal ? [[SEASON, seasonal] as [string, number]] : [])]
-      .filter(([c, n]) => n < plans.length || cats.includes(c))
+      .filter(([c, n]) => c === ARCHIVE || n < current || cats.includes(c))
       .sort((a, b) => mainRank(a[0]) - mainRank(b[0]) || a[0].localeCompare(b[0]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plans, cats, season]);
@@ -272,7 +268,9 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
   const haystack = (p: FreePlan) => fold([
     p.name, p.summary.en, p.summary.pl, p.description, ...p.credits.map(c => c.name),
     ...p.tags.trainingType, ...p.tags.trainingType.map(v => both(`metadata.training_type.${v}`, v)),
-    ...catsOf(p).map(c => both(`plans.category_${c.replace(/\s+/g, '_')}`, c)),
+    // Its own categories even when it's put away: "strength" still finds a past Christmas plan.
+    ...ownCatsOf(p).map(c => both(`plans.category_${c.replace(/\s+/g, '_')}`, c)),
+    isArchived(p) ? both('free_plans.past_seasons', '') : '',
     ...kitOf(p).map(v => both(`metadata.equipment.${v}`, v.replace(/_/g, ' '))),
     ...themesOf(p).map(v => both(`metadata.theme.${v}`, v)),
     ...(p.focus || []).map(v => both(`metadata.body_part.${v}`, v.replace(/_/g, ' '))),
@@ -333,7 +331,8 @@ export default function FreePlansLibrary({ initialSlug, stripHidden, onShowStrip
     const seasonal = shown.filter(inSeason);
     if (seasonal.length && (cats.length === 0 || cats.includes(SEASON))) list.unshift({ key: SEASON, plans: seasonal });
     const loose = shown.filter(p => catsOf(p).length === 0);
-    if (loose.length) list.push({ key: NONE, plans: loose });
+    // Past seasons stay last, below the plans without a category.
+    if (loose.length) list.splice(list.at(-1)?.key === ARCHIVE ? -1 : list.length, 0, { key: NONE, plans: loose });
     return list;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, cats, season]);

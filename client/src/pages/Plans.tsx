@@ -12,6 +12,7 @@ import { ImportResult, useImportAvailable } from '../lib/externalImport';
 import { BuilderWeek, createWeek, createInitialBuilderWeeks, dayFromItems, dayIsFilled, dayItemsForSave, isWeeklyPattern } from '../lib/builderModel';
 import { useAiAvailable } from '../lib/useAiAvailable';
 import YouTubeImportModal from '../components/YouTubeImportModal';
+import { folderName } from '../lib/youtubeFolders';
 import AiPlanModal, { AiPlanResult } from '../components/ai/AiPlanModal';
 import { DEFAULT_PATTERN } from '../components/WorkoutPatternPicker';
 import PlanBuilderScreen from '../components/builder/PlanBuilderScreen';
@@ -763,7 +764,9 @@ export default function Plans() {
     });
     setIsImportOpen(false);
     setBuilderStatus(
-      result.truncated
+      result.single
+        ? t(result.totalCount > 1 ? 'import.done_videos' : 'import.done_video', { count: result.totalCount, folder: folderName({ id: result.playlistId, title: result.playlistTitle }, t) })
+        : result.truncated
         ? t('import.done_truncated', { count: result.totalCount })
         : t('import.done', { count: result.totalCount })
     );
@@ -1425,7 +1428,7 @@ export default function Plans() {
       {plans.length === 0 && (
         <div className="pl-none">
           {t('plans.no_plans')}
-          <button type="button" className="rx-btn pl-none-free" onClick={() => setFreePlansOpen(true)}>
+          <button type="button" className="rx-btn" onClick={() => setFreePlansOpen(true)}>
             <Library size={17} />
             {t('free_plans.browse_btn')}
           </button>

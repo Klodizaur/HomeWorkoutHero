@@ -263,14 +263,20 @@ export async function generateThumbnail(videoPath: string, thumbId: string) {
   const thumbPath = path.join(THUMB_DIR, `${thumbId}.jpg`);
   if (fs.existsSync(thumbPath)) return `${thumbId}.jpg`;
   
-  try {
-    // Generate thumbnail at 30 second mark (to avoid black frames/warnings)
-    await execPromise(`ffmpeg -i "${videoPath}" -ss 00:00:30.000 -vframes 1 -vf "scale=320:-1" "${thumbPath}" -y`);
-    return `${thumbId}.jpg`;
-  } catch (err) {
-    console.error(`Error generating thumbnail for ${videoPath}:`, err);
-    return null;
+  // 30 seconds in, past black frames and warnings. A shorter video has nothing
+  // there, and ffmpeg calls that a success without writing a picture, so look
+  // for the file and try nearer the start.
+  let error: unknown = 'no picture came out';
+  for (const second of [30, 3, 0]) {
+    try {
+      await execPromise(`ffmpeg -i "${videoPath}" -ss ${second} -vframes 1 -vf "scale=320:-1" "${thumbPath}" -y`);
+      if (fs.existsSync(thumbPath)) return `${thumbId}.jpg`;
+    } catch (err) {
+      error = err;
+    }
   }
+  console.error(`Error generating thumbnail for ${videoPath}:`, error);
+  return null;
 }
 
 // The library scan: one at a time for the whole server, whoever started it —

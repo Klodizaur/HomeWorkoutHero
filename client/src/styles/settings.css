@@ -328,3 +328,7 @@ select.st-input { padding: 0 12px; cursor: pointer; }
   .st-remind-top { flex-direction: column; align-items: stretch; }
 }
 @media (prefers-reduced-motion: reduce) { .st-remind-more { transition: none; } }
+
+/* Settings › Language: a flag beside each language's name. */
+.st-langs button { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.st-langs .flag-icon { flex-shrink: 0; }

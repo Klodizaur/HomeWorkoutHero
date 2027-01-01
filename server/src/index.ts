@@ -47,12 +47,9 @@ fastify.register(multipart, {
   }
 });
 
-// Register static for the decorator only
-fastify.register(fastifyStatic, {
-  root: process.cwd(), 
-  prefix: '/static-placeholder/', // We won't use this directly
-  decorateReply: true
-});
+// Only for reply.sendFile. `serve: false` matters: without it this plugin hands out
+// the folder the server runs in, which in the desktop app holds the database.
+fastify.register(fastifyStatic, { serve: false });
 
 // In the packaged desktop app, serve the built client from the SAME origin as the
 // API, so the frontend's relative URLs work on whatever port we happen to bind to.

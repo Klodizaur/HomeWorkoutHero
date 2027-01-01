@@ -66,7 +66,7 @@ export default function MoodReasonDialog({ workout, history, onSave, onClose }: 
   };
 
   const hintText = (key: string, values?: Record<string, string | number>) =>
-    t(`mood_reason.hint_${key}`, key === 'best_type' && values ? { ...values, type: labels.trainingType(String(values.type)) } : values);
+    t(`mood_reason.hint_${key}`, key === 'best_type' && values ? { ...values, type: labels.trainingType(String(values.type)) } : values ?? {});
 
   return (
     <Modal width={480} onClose={onClose} busy={busy} label={t('mood_reason.title')}>

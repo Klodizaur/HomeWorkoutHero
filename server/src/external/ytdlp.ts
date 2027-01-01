@@ -20,6 +20,10 @@ const MAX_ITEMS = 500;
 /** yt-dlp on a long playlist can take a while; well under a user's patience. */
 const RESOLVE_TIMEOUT_MS = 90_000;
 
+/** One page of search results, and how long to wait for it. */
+const SEARCH_RESULTS = 24;
+const SEARCH_TIMEOUT_MS = 60_000;
+
 /** A big playlist's JSON is genuinely large. */
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
@@ -105,6 +109,11 @@ function toExternalVideo(entry: any): ExternalVideo | null {
   };
 }
 
+/** The language to translate titles into, or null to keep the creators' own. */
+function translationLang(options: ResolveOptions): string | null {
+  return options.titles === 'translated' && /^[a-z]{2}$/.test(options.lang || '') ? options.lang! : null;
+}
+
 class YtDlpResolver implements PlaylistResolver {
   readonly source = 'youtube';
 
@@ -169,8 +178,40 @@ class YtDlpResolver implements PlaylistResolver {
     return descriptions;
   }
 
+  async search(query: string, options: ResolveOptions = {}): Promise<ExternalVideo[]> {
+    const lang = translationLang(options);
+    if (!(await this.isAvailable())) {
+      throw new PlaylistResolveError('unavailable', 'yt-dlp is not available');
+    }
+    let entries: any[];
+    try {
+      // The words always follow "ytsearch24:", so they can't be read as an option.
+      const { stdout } = await execFilePromise('yt-dlp', [
+        '--flat-playlist',
+        '--dump-single-json',
+        '--no-warnings',
+        '--ignore-errors',
+        ...(lang ? ['--extractor-args', `youtube:lang=${lang}`] : []),
+        `ytsearch${SEARCH_RESULTS}:${query}`,
+      ], { timeout: SEARCH_TIMEOUT_MS, maxBuffer: MAX_BUFFER_BYTES });
+      entries = JSON.parse(stdout)?.entries ?? [];
+    } catch (err: any) {
+      throw new PlaylistResolveError('failed', String(err?.stderr || '').trim() || 'yt-dlp failed');
+    }
+    // Live now or still to come: nothing to work out to yet.
+    const videos = entries
+      .filter(e => /^[\w-]{11}$/.test(e?.id ?? '') && e.live_status !== 'is_live' && e.live_status !== 'is_upcoming')
+      .map(toExternalVideo)
+      .filter((v): v is ExternalVideo => v !== null);
+    if (!lang) {
+      const originals = await fetchOriginalTitles(videos.map(v => v.externalId));
+      for (const video of videos) video.title = originals.get(video.externalId) ?? video.title;
+    }
+    return videos;
+  }
+
   async resolve(url: string, options: ResolveOptions = {}): Promise<ResolvedPlaylist> {
-    const lang = options.titles === 'translated' && /^[a-z]{2}$/.test(options.lang || '') ? options.lang! : null;
+    const lang = translationLang(options);
     if (!this.canResolve(url)) {
       throw new PlaylistResolveError('unsupported_url', 'Not a YouTube URL');
     }

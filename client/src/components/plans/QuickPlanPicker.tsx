@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, Heart, Library, Search } from 'lucide-react';
 import { FreePlan, PlanCover, QuickAddButton } from './FreePlansLibrary';
 import { appLangCode, inLanguageFirst } from '../../lib/planLanguage';
+import { currentPlans } from '../../lib/planSeasons';
 import { PlanThumb, planThumbEmpty } from './PlanCards';
 import Modal, { CloseButton } from '../modal/Modal';
 import '../../styles/plans.css';
@@ -56,7 +57,8 @@ export default function QuickPlanPicker({ plans, onPick, onClose, onOpenFree, on
   }, [onOpenFree]);
   const lang = i18n.language?.startsWith('pl') ? 'pl' : 'en';
   // Ones not added yet, in the app's language first, then newest first; matching the search too, when there is one.
-  const freeShown = useMemo(() => inLanguageFirst(free
+  // Past holidays' plans are only found by searching, never suggested.
+  const freeShown = useMemo(() => inLanguageFirst((needle ? free : currentPlans(free))
     .filter(p => !p.ownPlanId)
     .filter(p => !needle || [p.name, p.summary.en, p.summary.pl].some(s => s?.toLowerCase().includes(needle)))
     .sort((a, b) => (b.added || '').localeCompare(a.added || '')), appLangCode(i18n.language))

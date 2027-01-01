@@ -12,6 +12,9 @@ import Modal, { CloseButton } from './modal/Modal';
 import { TagRow } from './library/LibraryCards';
 import { VideoEditForm } from './VideoMetadataEditor';
 import { useRootFolderName } from '../lib/rootFolder';
+import { youtubeAlbumName } from '../lib/youtubeFolders';
+import { inLibrary } from '../types/video';
+import MoveToFolderModal from './library/FolderPicker';
 
 type Props = {
   video: Video;
@@ -34,6 +37,7 @@ export default function VideoDetailsModal({ video: initial, onClose, onSaved, on
   // Kept locally so the details show what was just saved without waiting for the parent.
   const [video, setVideo] = useState(initial);
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   if (editing) {
     return (
@@ -44,6 +48,16 @@ export default function VideoDetailsModal({ video: initial, onClose, onSaved, on
           onSaved={updated => { setVideo(updated); onSaved(updated); setEditing(false); }}
         />
       </Modal>
+    );
+  }
+
+  if (moving) {
+    return (
+      <MoveToFolderModal
+        videos={[video]}
+        onClose={() => setMoving(false)}
+        onMoved={(_ids, change) => { const updated = { ...video, ...change }; setVideo(updated); onSaved(updated); setMoving(false); }}
+      />
     );
   }
 
@@ -86,11 +100,12 @@ export default function VideoDetailsModal({ video: initial, onClose, onSaved, on
           <div className="md-crumbs">
             {external ? <YouTubeGlyph size={15} knockout="var(--t-surface-warm)" /> : <Folder size={14} />}
             {external
-              ? video.external_playlist_title || t('library.untitled_playlist')
+              ? youtubeAlbumName(video, t)
               : dirs.length > 0
                 ? dirs.map((d, i) => <span key={i} style={{ display: 'contents' }}>{i > 0 && <ChevronRight size={13} />}{d}</span>)
                 : rootName}
-            {ext && <em>· {ext}</em>}
+            {ext && !external && <em>· {ext}</em>}
+            {external && inLibrary(video) && <button type="button" className="rx-link" onClick={() => setMoving(true)}>{t('library.move')}</button>}
           </div>
 
           <TagRow tags={tags} rows={2} />

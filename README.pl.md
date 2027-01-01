@@ -114,7 +114,7 @@ Skąd bierzesz filmy i jak ich używasz, to twoja sprawa, i to po twojej stronie
 
 ## Dla programistów
 
-Potrzebny jest **Node.js 20+**.
+Potrzebny jest **Node.js 22+**.
 
 ```bash
 npm install

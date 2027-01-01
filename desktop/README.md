@@ -18,7 +18,8 @@ existing UI. Users need no Node.js, npm, or terminal.
   next to the database, and changing it restarts the server, since the bind
   address is fixed at start. Loopback-only remains the default and the behaviour
   of every existing install.
-- The native `better-sqlite3` module is rebuilt for Electron's ABI at package time.
+- The native `better-sqlite3` module ships ready-made binaries that work in Electron, so
+  nothing is compiled at package time. The installers need macOS 13 or newer.
 - A static `ffmpeg` binary is bundled and put on the server's PATH, so video
   thumbnail generation works without ffmpeg installed on the user's machine.
 - The tray menu offers: Open App, Import Database, Share on Local Network,
@@ -28,7 +29,7 @@ existing UI. Users need no Node.js, npm, or terminal.
 
 ## Requirements to build
 
-- Node.js 20+
+- Node.js 22.12+
 - Install dependencies once:
   ```bash
   npm install            # repo root: installs the client + server workspaces
@@ -56,11 +57,12 @@ on its own OS.
 | Windows | `npm run dist:win`          | `release/*.exe`      |
 | Linux   | `npm run dist:linux`        | `release/*.AppImage` |
 
-To build **both macOS and Windows** without a Windows machine, push a `v*` git tag (or
+To build **macOS, Windows and Linux** without owning all three, push a `v*` git tag (or
 run the workflow manually) - `.github/workflows/build-desktop.yml` builds each on a
 native GitHub Actions runner and uploads the installers as artifacts.
 
-Builds are currently **unsigned**. For distribution to other people you'll want an
+Builds carry no certificate (the Mac app is signed ad hoc, only so macOS will show its
+notifications). For distribution to other people you'll want an
 Apple Developer ID + notarization (macOS) and a code-signing certificate (Windows) to
 avoid Gatekeeper / SmartScreen warnings.
 

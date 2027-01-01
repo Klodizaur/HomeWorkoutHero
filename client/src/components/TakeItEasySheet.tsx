@@ -9,6 +9,7 @@ import { localToday } from '../lib/takeItEasy';
 import { BREAK_REASONS, BreakReason } from '../lib/freeze';
 import PausedIcon from './PausedIcon';
 import { appLangCode, inLanguageFirst } from '../lib/planLanguage';
+import { currentPlans } from '../lib/planSeasons';
 import { PlanThumb } from './plans/PlanCards';
 import '../styles/take-it-easy.css';
 
@@ -72,8 +73,8 @@ export default function TakeItEasySheet({ mainPlanId, mainPlanName, extraPlanNam
     }).catch(() => {});
     // Only gentle, low-impact free plans (marked easy in the library): that's what these days are for. Offline is fine: the section just isn't there.
     fetch('/api/free-plans').then(r => (r.ok ? r.json() : { plans: [] })).then(data => {
-      // Plans in the app's language first.
-      const all = inLanguageFirst((data.plans || []) as any[], appLangCode(i18n.language))
+      // Plans in the app's language first; not ones for a holiday that's over.
+      const all = inLanguageFirst(currentPlans((data.plans || []) as any[]), appLangCode(i18n.language))
         .map(p => ({ kind: 'free' as const, slug: p.slug, name: p.name, cover: p.coverUrl || null, thumbs: ((p.preview || []) as string[]).slice(0, 4).map(id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`), ownPlanId: p.ownPlanId ?? null, easy: Boolean(p.easy) }));
       setFreePlans(all.filter(p => p.easy));
     }).catch(() => {});

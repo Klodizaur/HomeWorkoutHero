@@ -1,3 +1,4 @@
+import { applyTheme } from './lib/theme';
 import { Routes, Route } from 'react-router-dom';
 import { useEffect } from 'react';
 import Dashboard from './pages/Dashboard';
@@ -15,8 +16,10 @@ import ProfileGate from './components/profiles/ProfileGate';
 import TvRouteSync from './components/TvRouteSync';
 import DesktopLinkSync from './components/DesktopLinkSync';
 import { isTv } from './lib/tv';
+import { applyGlass } from './lib/glass';
 import './styles/tokens.css';
 import './styles/shell.css';
+import './styles/glass.css';
 
 function App() {
 
@@ -26,8 +29,9 @@ function App() {
       .then(res => res.json())
       .then(data => {
         if (data.theme) {
-          document.body.setAttribute('data-theme', data.theme);
+          applyTheme(data.theme);
         }
+        applyGlass(data.glass === true, data.glass_motion === true);
       })
       .catch(err => console.error('Failed to fetch theme:', err));
   }, []);

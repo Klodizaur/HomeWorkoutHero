@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Video } from '../types/video';
 
-/** What a successful playlist import returns. */
+/** What a successful import returns. */
 export interface ImportResult {
-  playlistTitle: string;
+  /** One video rather than a playlist: which folder it's in, and whether it was in the library before. */
+  single?: boolean;
+  alreadyHere?: boolean;
+  playlistId: string | null;
+  playlistTitle: string | null;
   truncated: boolean;
   importedCount: number;
   totalCount: number;

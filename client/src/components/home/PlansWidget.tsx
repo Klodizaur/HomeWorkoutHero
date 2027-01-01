@@ -2,6 +2,7 @@ import { CoverCollage } from '../plans/PlanCards';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import ScrollRow from './ScrollRow';
 import { Heart, ListChecks } from 'lucide-react';
 
 interface PlanRow { id: string; name: string; is_favorite?: number; uploaded_at?: string; background_image?: string | null; background_blur?: number; workout_count?: number; is_active?: number; preview_thumbs?: string[] }
@@ -21,7 +22,7 @@ export default function PlansWidget({ mode }: { mode: 'favourites' | 'latest' })
   const list = (plans || [])
     .filter(p => mode === 'latest' || p.is_favorite)
     .sort((a, b) => (mode === 'latest' ? String(b.uploaded_at || '').localeCompare(String(a.uploaded_at || '')) : 0))
-    .slice(0, 4);
+    .slice(0, 16);
 
   return (
     <section>
@@ -32,7 +33,7 @@ export default function PlansWidget({ mode }: { mode: 'favourites' | 'latest' })
       {plans && list.length === 0 ? (
         <div className="rx-card hw-empty"><Heart size={16} />{t(mode === 'latest' ? 'home.plans_none' : 'home.plans_no_favourites')}</div>
       ) : (
-        <div className="hw-plans">
+        <ScrollRow className="hw-plans">
           {list.map(p => (
             <button key={p.id} type="button" className="hw-plan" onClick={() => navigate(`/plans?open=${encodeURIComponent(p.id)}`)}>
               <span className="hw-plan-cover">
@@ -47,7 +48,7 @@ export default function PlansWidget({ mode }: { mode: 'favourites' | 'latest' })
               <span className="hw-plan-meta">{t('plans.workout_count', { count: p.workout_count || 0 })}</span>
             </button>
           ))}
-        </div>
+        </ScrollRow>
       )}
     </section>
   );

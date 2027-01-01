@@ -42,7 +42,7 @@ export default function AddProfileWizard({ takenAvatars, current, onClose }: {
   const [created, setCreated] = useState<ProfileInfo | null>(null);
   // Which message, not its text: shown in whatever language is current.
   const [error, setError] = useState<{ key: string; params?: Record<string, unknown> } | null>(null);
-  const errorText = error ? String(t(error.key, error.params)) : null;
+  const errorText = error ? String(t(error.key, error.params ?? {})) : null;
   const [busy, setBusy] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
 

@@ -1,13 +1,15 @@
 import { ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Moon, Play, Snowflake, Sun } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock, LayoutGrid, List, Moon, Play, Snowflake, Sun } from 'lucide-react';
 import { useMetaLabels } from '../../lib/labels';
+import { profileStore } from '../../lib/profileStorage';
 import { useIsMobile } from '../../lib/useIsMobile';
 import { TagRow } from '../library/LibraryCards';
-import { PlanSchedule, ScheduleDay, nextWorkoutAfter, parseDay, scheduleVideoTags, unionDates, workoutState, itemsOf, textItemsOf } from './calendarModel';
+import { PlanSchedule, ScheduleDay, ScheduleVideo, nextWorkoutAfter, parseDay, scheduleVideoTags, unionDates, workoutState, itemsOf, textItemsOf } from './calendarModel';
 import { NoteEntry } from './NoteDay';
 import { calendarSlotKey } from '../../lib/takeItEasy';
 import PausedIcon from '../PausedIcon';
+import { useRowArrows } from '../home/useRowArrows';
 import { pausedLabelKey } from '../../lib/freeze';
 
 interface Props {
@@ -23,17 +25,27 @@ interface Props {
   onToggleNote?: (workoutId: string, part?: string) => Promise<unknown> | void;
 }
 
+type VideosView = 'list' | 'cards';
+const VIDEOS_VIEW_KEY = 'calendarDayVideos';
+
 const planTag = (slot: 'main' | 'extra' | 'break') => slot;
 
 /**
  * The tape: a strip of day pills grouped into week bands, and beneath it the
- * open day — one card per plan that has something on it.
+ * open day — one card per plan that has something on it, with a list of its videos
+ * when there are several.
  */
 export default function TapeView({ plans, selectedDate, onSelect, today, onOpen, onUnfreeze, busyKey , onToggleNote }: Props) {
   const { t, i18n } = useTranslation();
   const isMobile = useIsMobile();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  // How a day's videos are listed: one choice for every plan and day, kept per profile.
+  const [videosView, setVideosView] = useState<VideosView>(() => (profileStore.get(VIDEOS_VIEW_KEY) === 'cards' ? 'cards' : 'list'));
+  const changeVideosView = (next: VideosView) => {
+    setVideosView(next);
+    profileStore.set(VIDEOS_VIEW_KEY, next);
+  };
 
   const dates = useMemo(() => unionDates(plans), [plans]);
   const byPlan = useMemo(
@@ -204,6 +216,8 @@ export default function TapeView({ plans, selectedDate, onSelect, today, onOpen,
               today={today}
               onOpen={onOpen}
               onToggleNote={onToggleNote}
+              videosView={videosView}
+              onVideosView={changeVideosView}
             />
           );
         })}
@@ -250,10 +264,12 @@ function RestEntry({ plan, frozen, easy = false, reason = null, note, busy, onUn
   );
 }
 
-function WorkoutEntry({ plan, day, today, onOpen, onToggleNote }: {
+function WorkoutEntry({ plan, day, today, onOpen, onToggleNote, videosView, onVideosView }: {
   plan: PlanSchedule; day: ScheduleDay; today: string;
   onOpen: (videoId: string, workoutId: string) => void;
   onToggleNote?: (workoutId: string, part?: string) => Promise<unknown> | void;
+  videosView: VideosView;
+  onVideosView: (view: VideosView) => void;
 }) {
   const { t } = useTranslation();
   const labels = useMetaLabels();
@@ -288,6 +304,7 @@ function WorkoutEntry({ plan, day, today, onOpen, onToggleNote }: {
       : t('calendar.start_workout_plain');
 
   return (
+    <>
     <div className="cal-entry rx-card">
       <div className="cal-entry-media">
         {video?.thumbnail
@@ -341,5 +358,72 @@ function WorkoutEntry({ plan, day, today, onOpen, onToggleNote }: {
         )}
       </div>
     </div>
+    {multi && (
+      <DayVideos videos={videos} titles={titles} totalMin={s.totalMin} shown={index} view={videosView} onView={onVideosView} onPlay={id => onOpen(id, workout.id)} />
+    )}
+    </>
+  );
+}
+
+/**
+ * Every video of a day with several, in order, under its card. Each one plays from here.
+ * As cards they're one row that scrolls sideways, and it follows the part shown above.
+ */
+function DayVideos({ videos, titles, totalMin, shown, view, onView, onPlay }: {
+  videos: ScheduleVideo[]; titles: string[]; totalMin: number | null;
+  /** The part the card above is showing. */
+  shown: number;
+  view: VideosView;
+  onView: (view: VideosView) => void;
+  onPlay: (videoId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const row = useRef<HTMLOListElement>(null);
+  const { arrows, measure } = useRowArrows(row, 'cal-vids-nav');
+
+  // Only the row moves: scrollIntoView would pull the page along.
+  useEffect(() => {
+    const el = row.current, card = el?.children[shown] as HTMLElement | undefined;
+    if (!el || !card || view !== 'cards') return;
+    const box = el.getBoundingClientRect(), at = card.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+    const by = at.left < box.left + pad ? at.left - box.left - pad : at.right > box.right - pad ? at.right - box.right + pad : 0;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (by) el.scrollBy({ left: by, behavior: still ? 'auto' : 'smooth' });
+  }, [shown, view]);
+
+  return (
+    <section className="cal-vids rx-card">
+      <div className="cal-vids-head">
+        <h3>{t('calendar.day_videos')}</h3>
+        <span>{t('dashboard.album_videos', { count: videos.length })}{totalMin ? ` · ${totalMin} ${t('calendar.duration_min')}` : ''}</span>
+        {arrows}
+        <div className="rx-seg rx-seg--icons" role="group" aria-label={t('calendar.day_videos')}>
+          {(['cards', 'list'] as const).map(v => (
+            <button key={v} type="button" className={view === v ? 'is-on' : ''} aria-pressed={view === v} aria-label={t(`calendar.videos_${v}`)} title={t(`calendar.videos_${v}`)} onClick={() => onView(v)}>
+              {v === 'cards' ? <LayoutGrid size={16} /> : <List size={16} />}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ol ref={row} className={view === 'cards' ? 'is-cards' : ''} onScroll={measure}>
+        {videos.map((v, i) => (
+          <li key={v.id + i}>
+            <button type="button" className={`cal-vid${i === shown ? ' is-shown' : ''}${v.isCompleted ? ' is-done' : ''}`} onClick={() => onPlay(v.id)}>
+              <span className="cal-vid-n">{i + 1}</span>
+              <span className="cal-vid-thumb">
+                {v.thumbnail && <img src={`/thumbnails/${v.thumbnail}`} alt="" loading="lazy" />}
+                <i><Play size={16} /></i>
+                {v.isCompleted && <span className="cal-vid-done" role="img" aria-label={t('calendar.done')}><Check size={12} strokeWidth={3} /></span>}
+              </span>
+              <span className="cal-vid-text">
+                <span className="cal-vid-title">{titles[i]}</span>
+                {v.duration ? <span className="cal-vid-dur">{Math.round(v.duration / 60)} {t('calendar.duration_min')}</span> : null}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

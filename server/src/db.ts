@@ -108,7 +108,7 @@ insertSetting.run('workout_pattern', JSON.stringify([1, 1, 1, 1, 1, 0])); // 5 w
 insertSetting.run('video_directory', '');
 insertSetting.run('exclude_paths', JSON.stringify([]));
 insertSetting.run('start_date', new Date().toISOString().split('T')[0]); // YYYY-MM-DD
-insertSetting.run('theme', 'midnight');
+insertSetting.run('theme', 'pastel-orange');
 insertSetting.run('calendar_view', 'list');
 
 // Normalize relative_path separators to `/` so Windows scans match the UI
@@ -622,6 +622,10 @@ for (const col of ['equipment', 'training_type', 'body_parts', 'themes', 'intens
   if (!(db.pragma("table_info('profile_videos')") as any[]).some((c: any) => c.name === col)) {
     db.exec(`ALTER TABLE profile_videos ADD COLUMN ${col} TEXT`);
   }
+}
+// A YouTube video this profile put in its album by hand (see youtubeFolders.ts).
+if (!(db.pragma("table_info('profile_videos')") as any[]).some((c: any) => c.name === 'placed')) {
+  db.exec('ALTER TABLE profile_videos ADD COLUMN placed INTEGER NOT NULL DEFAULT 0');
 }
 
 for (const table of ['workout_plans', 'workout_log', 'plan_completions']) {

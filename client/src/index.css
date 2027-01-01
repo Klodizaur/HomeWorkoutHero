@@ -71,17 +71,6 @@
   --glass-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
 }
 
-/* Pumpkin seeds scattered faintly over the field, the same way Watermelon gets
-   its seeds: texture, not pattern, with the cards opaque above it. */
-body[data-theme='pumpkin-patch'] {
-  background-image:
-    radial-gradient(ellipse 4px 7px at 34px 46px, rgba(255, 196, 140, 0.07) 60%, transparent 61%),
-    radial-gradient(ellipse 4px 7px at 118px 112px, rgba(255, 196, 140, 0.07) 60%, transparent 61%),
-    radial-gradient(ellipse 4px 7px at 76px 162px, rgba(255, 122, 26, 0.08) 60%, transparent 61%);
-  background-size: 170px 200px;
-  background-attachment: fixed;
-}
-
 [data-theme='pastel-orange'] {
   --bg-color: #fff7ed;
   --surface-color: #ffffff;
@@ -155,18 +144,6 @@ body[data-theme='pumpkin-patch'] {
   --glass-shadow: 0 4px 20px rgba(20, 67, 42, 0.10);
 }
 
-/* Seeds. data-theme lives on <body>, so this styles the page field itself —
-   kept faint and widely spaced so it stays texture rather than noise, and the
-   cards sit on their own opaque surfaces above it regardless. */
-body[data-theme='watermelon'] {
-  background-image:
-    radial-gradient(ellipse 5px 8px at 30px 40px, rgba(20, 67, 42, 0.13) 60%, transparent 61%),
-    radial-gradient(ellipse 5px 8px at 110px 100px, rgba(20, 67, 42, 0.13) 60%, transparent 61%),
-    radial-gradient(ellipse 5px 8px at 70px 150px, rgba(216, 27, 69, 0.10) 60%, transparent 61%);
-  background-size: 160px 190px;
-  background-attachment: fixed;
-}
-
 * {
   box-sizing: border-box;
   margin: 0;
@@ -212,16 +189,28 @@ body {
    - overflow-y: always show the vertical scrollbar. Otherwise a page that's
      briefly short — while its data loads after switching tabs — has none, the
      header spans the full width for a moment, and then shrinks back once the
-     scrollbar appears. (`scrollbar-gutter: stable` would be the gentler way,
-     but Chrome ignores it on the page itself; it's kept for browsers that
-     honour it.) Where scrollbars overlay the page (macOS by default, phones)
+     scrollbar appears. (`scrollbar-gutter: stable` keeps the same room in
+     browsers that honour it on the page itself.) Where scrollbars overlay the page (macOS by default, phones)
      this changes nothing visible.
    Both live here rather than on <body>: hiding overflow on <body> makes it
    the page's scrolling box, which breaks sticky headers. */
 html {
+  background-color: var(--t-page);
   overflow-x: hidden;
   overflow-y: scroll;
   scrollbar-gutter: stable;
+  /* The page's bar is the system's own: on a Mac it floats over the page, where a
+     styled one takes a strip off the edge that the glass look's light can't reach. */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--t-ink, #808080) 40%, transparent) transparent;
+}
+/* Panels inside keep the app's own (below). */
+body { scrollbar-width: auto; scrollbar-color: auto; }
+/* A screen that covers the whole page scrolls by itself: without this, the page
+   keeps an empty strip at the edge and the screen's own scrollbar sits inside it. */
+html:has(.pf-screen, .pb) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
 #root {
@@ -337,11 +326,23 @@ nav a {
   animation: fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar { width: 8px; }
-::-webkit-scrollbar-track { background: var(--bg-color); }
-::-webkit-scrollbar-thumb { background: var(--surface-hover); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+/* Keyboard focus in the theme's own colour, wherever a control doesn't draw its own:
+   the browser's ring takes the Mac's accent colour, which can be any. */
+:where(a, button, summary, [role='button'], [tabindex]):focus-visible { outline: 2px solid var(--t-accent); outline-offset: 2px; }
+
+/* Scrollbars: a slim rounded bar set in from the edge, with no track behind it. It
+   shows while you're over the panel (or in it, by keyboard). */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--t-ink, #808080) 28%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--t-ink, #808080) 50%, transparent); }
+@media (hover: hover) {
+  body :not(:hover, :focus-within)::-webkit-scrollbar-thumb { background-color: transparent; }
+}
 
 .file-picker {
   display: inline-flex;
