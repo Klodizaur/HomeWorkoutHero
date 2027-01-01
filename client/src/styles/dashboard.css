@@ -391,7 +391,7 @@
      picture per day, its first video's; pointing at another title shows that one's. The
      pictures all lie in the same place, held open by ::before. */
   .hs-item:not(.dash-cols) .is-week .dash-up-row { box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
-  .hs-item:not(.dash-cols) .is-week .dash-up-date { display: flex; align-items: baseline; gap: 6px; width: auto; padding: 0; }
+  .hs-item:not(.dash-cols) .is-week .dash-up-date { display: flex; align-items: baseline; gap: 5px; width: auto; padding: 0; white-space: nowrap; }
   .hs-item:not(.dash-cols) .is-week .dash-up-count { display: block; margin-left: auto; font-size: 13px; font-weight: 600; color: var(--t-ink-muted); }
   .hs-item:not(.dash-cols) .is-week .dash-up-slot { display: block; margin-left: 4px; align-self: center; line-height: 1; }
   :where(.is-week .dash-up-slot) .dash-plan-pill:not(.is-extra, .is-break) { background: color-mix(in srgb, var(--t-ink) 8%, transparent); }

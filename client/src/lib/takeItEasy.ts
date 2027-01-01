@@ -25,6 +25,10 @@ export interface EasyInfo {
 export const slotLabelKey = (slot: string | null | undefined) =>
   slot === 'extra' ? 'plans.slot_extra' : slot === 'break' ? 'easy.slot' : 'plans.slot_main';
 
+/** The same, short enough in every language to share a line with the date and the video count. */
+export const cardSlotKey = (slot: string | null | undefined) =>
+  slot === 'extra' ? 'dashboard.card_extra' : slot === 'break' ? 'easy.slot' : 'dashboard.card_main';
+
 /** The calendar's badge wording for a slot. */
 export const calendarSlotKey = (slot: string | null | undefined) =>
   slot === 'main' ? 'calendar.plan_main' : slot === 'break' ? 'easy.slot' : 'calendar.plan_extra';

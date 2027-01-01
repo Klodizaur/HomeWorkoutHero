@@ -21,7 +21,7 @@ import FreePlansStrip from '../components/plans/FreePlansStrip';
 import { DEFAULT_HOME_LAYOUT, HomeLayout, HomeSectionId, HomeSettings, normalizeHomeLayout, UPCOMING_COUNTS } from '../lib/homeLayout';
 import PlansWidget from '../components/home/PlansWidget';
 import BreakdownWidget from '../components/home/BreakdownWidget';
-import { EasyInfo, Slot, slotLabelKey } from '../lib/takeItEasy';
+import { cardSlotKey, EasyInfo, Slot, slotLabelKey } from '../lib/takeItEasy';
 import '../styles/dashboard.css';
 import '../styles/take-it-easy.css';
 import '../styles/home-sections.css';
@@ -360,7 +360,9 @@ export default function Dashboard() {
           </span>
           <span className="dash-up-day">{date.getDate()}</span>
           {/* On a day's own card: always there, so a day says which plan it's from by itself. */}
-          <span className="dash-up-slot">{pill}</span>
+          <span className="dash-up-slot">
+            <span className={`dash-plan-pill${slot === 'main' ? '' : ` is-${slot}`}`}>{t(cardSlotKey(slot))}</span>
+          </span>
           {videos.length > 1 && <span className="dash-up-count">{t('dashboard.album_videos', { count: videos.length })}</span>}
         </span>
 

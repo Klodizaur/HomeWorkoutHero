@@ -49,6 +49,8 @@
     "plan_starts_on": "Your plan starts on {{date}}.",
     "view_calendar": "View calendar",
     "album_videos": "{{count}} videos",
+    "card_main": "Main plan",
+    "card_extra": "Extra plan",
     "plan_finished": "Plan finished",
     "previous_plan": "Previous plan",
     "next_plan": "Next plan",
