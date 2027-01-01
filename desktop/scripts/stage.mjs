@@ -56,8 +56,9 @@ fs.cpSync(path.join(ROOT, 'server', 'dist'), path.join(STAGE_SERVER, 'dist'), { 
 fs.copyFileSync(path.join(ROOT, 'server', 'package.json'), path.join(STAGE_SERVER, 'package.json'));
 console.log('- server/dist + package.json staged');
 
-// 3) Production dependencies for the server (isolated install, no workspace hoisting)
-run('npm install --omit=dev --no-audit --no-fund --no-package-lock', STAGE_SERVER);
+// 3) Production dependencies for the server (isolated install, no workspace hoisting).
+//    No install scripts: the root .npmrc says why, and doesn't reach this folder.
+run('npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock', STAGE_SERVER);
 
 // 4) better-sqlite3 ships a ready-made binary per platform that works in Electron
 //    as it is, so nothing is compiled. Keep this platform's, drop the rest.
