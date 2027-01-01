@@ -478,7 +478,7 @@ export default function Profile() {
             <button type="button" className={chart === 'pie' ? 'is-on' : ''} aria-label={t('profile.chart_pie')} onClick={() => setChart('pie')}><PieChart size={14} /></button>
           </div>
         </div>
-        <MixChart segments={segments} chart={chart} total={totalTagged} />
+        <MixChart segments={segments} dimension={dimension} chart={chart} total={totalTagged} />
       </section>
 
       <section className="lg-mix">

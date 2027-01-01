@@ -1,11 +1,14 @@
+import { applyTheme } from '../lib/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useScanStatus } from '../lib/scanStatus';
 import {
-  Check, CircleCheck, Dumbbell, Folder, FolderX, Info, Loader, MonitorSmartphone, Minus, Moon, Palette, Plus, RefreshCw, Sparkles, Users, X,
+  Check, CircleCheck, Dumbbell, Folder, FolderX, Info, Languages, Loader, MonitorSmartphone, Minus, Moon, Palette, Plus, RefreshCw, Sparkles, Users, X,
 } from 'lucide-react';
 import AiSettingsSection from '../components/ai/AiSettingsSection';
+import { applyGlass } from '../lib/glass';
+import FlagIcon from '../components/icons/FlagIcon';
 import { isTv } from '../lib/tv';
 import DevicesSection, { sharingBridge } from '../components/DevicesSection';
 import ProfilesSection from '../components/profiles/ProfilesSection';
@@ -30,6 +33,7 @@ import '../styles/settings.css';
 const SETTINGS_TABS = [
   { id: 'workouts', Icon: Dumbbell },
   { id: 'appearance', Icon: Palette },
+  { id: 'language', Icon: Languages },
   { id: 'profiles', Icon: Users },
   { id: 'ai', Icon: Sparkles },
   // Desktop app only: filtered out below anywhere else (see DevicesSection).
@@ -79,6 +83,9 @@ export default function Settings() {
   const [moodTracking, setMoodTracking] = useState<boolean | null>(null);
   // The Free plans strip on the Plans page; closing it there turns this off.
   const [freePlansShown, setFreePlansShown] = useState<boolean | null>(null);
+  // See-through boxes on top of the theme. Saved the moment it's flipped.
+  const [glass, setGlass] = useState<boolean | null>(null);
+  const [glassMotion, setGlassMotion] = useState(false);
   // The desktop app's daily reminder (desktop/main.js asks the server what's due).
   const [reminders, setReminders] = useState<boolean | null>(null);
   const [reminderTime, setReminderTime] = useState('18:00');
@@ -88,6 +95,8 @@ export default function Settings() {
     fetch('/api/settings').then(r => r.json()).then(d => {
       setMoodTracking(d?.mood_tracking !== false);
       setFreePlansShown(d?.free_plans_hidden !== true);
+      setGlass(d?.glass === true);
+      setGlassMotion(d?.glass_motion === true);
       setReminders(d?.reminders !== false);
       if (typeof d?.reminder_time === 'string') setReminderTime(d.reminder_time);
     }).catch(() => {});
@@ -166,6 +175,23 @@ export default function Settings() {
     }
   };
 
+  const changeGlass = async (on: boolean, motion: boolean) => {
+    const prev = [glass === true, glassMotion] as const;
+    const show = (g: boolean, m: boolean) => { setGlass(g); setGlassMotion(m); applyGlass(g, m); };
+    show(on, motion);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ glass: on, glass_motion: motion }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      show(...prev);
+      flash(t('settings.failed_save'));
+    }
+  };
+
   const changeMoodTracking = async (on: boolean) => {
     const prev = moodTracking;
     setMoodTracking(on);
@@ -238,12 +264,12 @@ export default function Settings() {
   // it, and Discard — or leaving without saving — puts the saved one back.
   const pickTheme = (id: string) => {
     setTheme(id);
-    document.body.setAttribute('data-theme', id);
+    applyTheme(id);
   };
   const savedThemeRef = useRef<string | null>(null);
   savedThemeRef.current = saved?.theme ?? null;
   useEffect(() => () => {
-    if (savedThemeRef.current) document.body.setAttribute('data-theme', savedThemeRef.current);
+    if (savedThemeRef.current) applyTheme(savedThemeRef.current);
   }, []);
 
   const settingsDirty = useMemo(
@@ -408,7 +434,7 @@ export default function Settings() {
       if (!res.ok) throw new Error('failed');
       setSaved({ pattern, excludePaths, theme, calendarView });
       announceSettingsSaved();
-      document.body.setAttribute('data-theme', theme);
+      applyTheme(theme);
       flash(t('settings.settings_saved'));
     } catch {
       flash(t('settings.failed_save'));
@@ -427,7 +453,7 @@ export default function Settings() {
     setPattern(saved.pattern);
     setExcludePaths(saved.excludePaths);
     setTheme(saved.theme);
-    document.body.setAttribute('data-theme', saved.theme);
+    applyTheme(saved.theme);
     setCalendarView(saved.calendarView);
   };
 
@@ -710,16 +736,33 @@ export default function Settings() {
               </div>
             </section>
 
-            <section className="st-card st-card--inline">
-              <header>
-                <h2>{t('settings.language')}</h2>
-                <p>{t('settings.select_language')}</p>
-              </header>
-              <div className="rx-seg">
-                <button type="button" className={i18n.language.startsWith('en') ? 'is-on' : ''} onClick={() => i18n.changeLanguage('en')}>English</button>
-                <button type="button" className={i18n.language.startsWith('pl') ? 'is-on' : ''} onClick={() => i18n.changeLanguage('pl')}>Polski</button>
-              </div>
-            </section>
+            {!isTv && (
+              <section className="st-card st-card--inline">
+                <header>
+                  <h2>{t('settings.glass')}</h2>
+                  <p>{t('settings.glass_msg')}</p>
+                </header>
+                {glass !== null && (
+                  <div className="rx-seg" role="group" aria-label={t('settings.glass')}>
+                    <button type="button" className={glass ? 'is-on' : ''} aria-pressed={glass} onClick={() => changeGlass(true, glassMotion)}>{t('settings.mood_on')}</button>
+                    <button type="button" className={!glass ? 'is-on' : ''} aria-pressed={!glass} onClick={() => changeGlass(false, glassMotion)}>{t('settings.mood_off')}</button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {!isTv && glass && (
+              <section className="st-card st-card--inline">
+                <header>
+                  <h2>{t('settings.glass_motion')}</h2>
+                  <p>{t('settings.glass_motion_msg')}</p>
+                </header>
+                <div className="rx-seg" role="group" aria-label={t('settings.glass_motion')}>
+                  <button type="button" className={glassMotion ? 'is-on' : ''} aria-pressed={glassMotion} onClick={() => changeGlass(true, true)}>{t('settings.mood_on')}</button>
+                  <button type="button" className={!glassMotion ? 'is-on' : ''} aria-pressed={!glassMotion} onClick={() => changeGlass(true, false)}>{t('settings.mood_off')}</button>
+                </div>
+              </section>
+            )}
 
             <section className="st-card">
               <header>
@@ -736,6 +779,23 @@ export default function Settings() {
                     <span className="st-layout-note">{t(`settings.layout_${key}_note`)}</span>
                   </button>
                 ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {tab === 'language' && (
+          <div className="st-stack">
+            <section className="st-card">
+              <header>
+                <h2>{t('settings.language')}</h2>
+                <p>{t('settings.language_msg')}</p>
+              </header>
+              <div className="rx-seg st-seg-full st-langs" role="group" aria-label={t('settings.language')}>
+                {([['en', 'English'], ['pl', 'Polski']] as const).map(([code, name]) => {
+                  const on = i18n.language.startsWith(code);
+                  return <button key={code} type="button" lang={code} className={on ? 'is-on' : ''} aria-pressed={on} onClick={() => i18n.changeLanguage(code)}><FlagIcon lang={code} />{name}</button>;
+                })}
               </div>
             </section>
           </div>

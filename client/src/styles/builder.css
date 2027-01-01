@@ -302,11 +302,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  background: none;
+  padding: 0;
+  border: 1px solid var(--t-border);
+  border-radius: 18px;
+  background: var(--t-surface);
   color: var(--t-ink-muted);
   cursor: pointer;
 }
+.pb-week-menu[aria-expanded='true'] { background: var(--t-tint); color: var(--t-ink); }
 
 .pb-week-actions { display: flex; gap: 8px; margin-bottom: 10px; }
 

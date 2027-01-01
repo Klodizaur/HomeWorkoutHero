@@ -16,6 +16,8 @@ import { SETTINGS_SAVED_EVENT } from '../lib/settingsEvents';
 import Settings from '../pages/Settings';
 import { useProfiles } from './profiles/ProfileGate';
 import ProfileAvatar from './profiles/ProfileAvatar';
+import GlassLens from './GlassLens';
+import { isTv } from '../lib/tv';
 
 /**
  * The redesign's app shell.
@@ -178,6 +180,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <Settings />
         </div>
       )}
+      {!isTv && <GlassLens key={isMobile ? 'phone' : 'desktop'} />}
       <Toaster />
       <ConfirmHost />
 

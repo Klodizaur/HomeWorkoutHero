@@ -28,7 +28,7 @@
 const {
   app, BrowserWindow, Tray, Menu, nativeImage, dialog, shell, utilityProcess, ipcMain, clipboard, Notification,
 } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const path = require('path');
 const http = require('http');
 const https = require('https');
@@ -483,7 +483,7 @@ async function importDatabase() {
     return;
   }
 
-  const pick = await dialog.showOpenDialog({
+  const pick = await pickPath({
     title: 'Import existing HomeWorkoutHero database',
     message: 'Select your existing workout-planner.db',
     properties: ['openFile'],
@@ -575,7 +575,7 @@ async function backupEverything() {
     return;
   }
 
-  const pick = await dialog.showOpenDialog({
+  const pick = await pickPath({
     title: 'Back up everything',
     message: 'Choose where to save the backup (a folder like iCloud Drive keeps it safe if this computer fails).',
     buttonLabel: 'Back Up Here',
@@ -719,6 +719,18 @@ ipcMain.handle('open-folder', async (_event, folder) => {
   return !error;
 });
 
+/** An open dialog that starts where the last one ended: Electron opens every one in Downloads otherwise. */
+async function pickPath(opts, win) {
+  const last = loadConfig().lastPickedFolder;
+  const options = typeof last === 'string' && fs.existsSync(last) ? { ...opts, defaultPath: last } : opts;
+  const pick = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  if (!pick.canceled && pick.filePaths && pick.filePaths.length > 0) {
+    const picked = pick.filePaths[0];
+    saveConfig({ lastPickedFolder: opts.properties.includes('openDirectory') ? picked : path.dirname(picked) });
+  }
+  return pick;
+}
+
 /** Native folder picker for Settings (video library / exclude paths). */
 ipcMain.handle('pick-directory', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -726,9 +738,7 @@ ipcMain.handle('pick-directory', async (event) => {
     title: 'Select folder',
     properties: ['openDirectory', 'createDirectory'],
   };
-  const pick = win
-    ? await dialog.showOpenDialog(win, opts)
-    : await dialog.showOpenDialog(opts);
+  const pick = await pickPath(opts, win);
   if (pick.canceled || !pick.filePaths || pick.filePaths.length === 0) return null;
   return pick.filePaths[0];
 });
@@ -865,7 +875,7 @@ async function showShareAddress() {
       'macOS may ask whether to allow incoming connections the first time; it has to be allowed for this to work.',
   });
   if (response === 0) {
-    clipboard.writeText(url);
+    await clipboard.writeText(url);
     log('Copied share address to the clipboard:', url);
   }
 }
@@ -958,6 +968,8 @@ function showReminder({ title, body }) {
     if (mainWindow) mainWindow.webContents.send('navigate', '/');
   });
   note.on('close', forget);
+  // macOS only shows notifications for a signed app (see `identity` in electron-builder.yml).
+  note.on('failed', (_event, error) => { forget(); log('Reminder could not be shown:', error); });
   note.show();
 }
 
@@ -989,6 +1001,16 @@ ipcMain.handle('reminder-test', async (_event, time) => {
   showReminder(sample && sample.title ? sample : { title: 'HomeWorkoutHero', body: 'Reminders are on.' });
   return true;
 });
+
+/**
+ * Run the bundled yt-dlp once in the background. The first run after an install
+ * or update can take half a minute while the system checks its files; after that
+ * it starts at once, so the wait isn't somebody's first YouTube search.
+ */
+function warmUpYtDlp() {
+  const program = path.join(ytdlpDir(), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+  setTimeout(() => execFile(program, ['--version'], { windowsHide: true }, () => { /* only to have run it */ }), 5000);
+}
 
 // --- App lifecycle -----------------------------------------------------------
 // Single-instance lock: a second launch focuses the existing window instead of
@@ -1043,6 +1065,7 @@ if (!gotLock) {
 
     await startServer();
     startReminders();
+    if (isPackaged) warmUpYtDlp();
 
     if (SELFTEST) {
       log('SELFTEST: verifying UI + same-origin API...');

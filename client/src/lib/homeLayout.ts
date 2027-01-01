@@ -1,8 +1,8 @@
 /**
  * Home's layout: which sections show, in what order, and each one's own
  * settings. Each profile keeps its own (settings: home_layout). Sections added
- * in later versions turn up at the end; the optional widgets start hidden, in
- * the "Add a section" list.
+ * in later versions turn up at the end; the optional widgets start switched off.
+ * Today's workout always comes first: it can be switched off, but not moved.
  */
 export type HomeSectionId = 'today' | 'upcoming' | 'collection' | 'recent' | 'free_plans' | 'plans' | 'breakdown';
 
@@ -11,13 +11,14 @@ export const HOME_SECTIONS: HomeSectionId[] = ['today', 'upcoming', 'collection'
 /** Widgets you add yourself: hidden until you do. */
 export const EXTRA_SECTIONS = new Set<HomeSectionId>(['plans', 'breakdown']);
 
-/** Sections narrow enough to sit two side by side on a wide screen, when next to each other. */
-export const HALF_SECTIONS = new Set<HomeSectionId>(['upcoming', 'collection', 'plans', 'breakdown']);
-
 export const UPCOMING_COUNTS = [2, 3, 5, 7] as const;
 
 export interface HomeSettings {
-  upcoming: { count: number };
+  /**
+   * `columns`: on a wide screen, the section after Upcoming sits beside it instead of below.
+   * `plans`: every running plan's days together, or only the plan Home is showing.
+   */
+  upcoming: { count: number; layout: 'rows' | 'columns'; plans: 'both' | 'viewed' };
   collection: { pinned: string[] };
   plans: { mode: 'favourites' | 'latest' };
   breakdown: { range: 'week' | 'month' };
@@ -30,7 +31,7 @@ export interface HomeLayout {
 }
 
 export const DEFAULT_SETTINGS: HomeSettings = {
-  upcoming: { count: 2 },
+  upcoming: { count: 2, layout: 'rows', plans: 'both' },
   collection: { pinned: [] },
   plans: { mode: 'favourites' },
   breakdown: { range: 'week' },
@@ -49,7 +50,11 @@ function normalizeSettings(raw: unknown): HomeSettings {
   const count = Math.round(Number(v.upcoming?.count));
   const pinned = Array.isArray(v.collection?.pinned) ? v.collection.pinned.filter((p: unknown) => typeof p === 'string') : [];
   return {
-    upcoming: { count: count >= 1 && count <= 14 ? count : DEFAULT_SETTINGS.upcoming.count },
+    upcoming: {
+      count: count >= 1 && count <= 14 ? count : DEFAULT_SETTINGS.upcoming.count,
+      layout: v.upcoming?.layout === 'columns' ? 'columns' : 'rows',
+      plans: v.upcoming?.plans === 'viewed' ? 'viewed' : 'both',
+    },
     collection: { pinned: pinned.filter((p: string, i: number) => pinned.indexOf(p) === i).slice(0, 24) },
     plans: { mode: v.plans?.mode === 'latest' ? 'latest' : 'favourites' },
     breakdown: { range: v.breakdown?.range === 'month' ? 'month' : 'week' },
@@ -61,7 +66,7 @@ export function normalizeHomeLayout(raw: unknown): HomeLayout {
   if (!raw || typeof raw !== 'object') return DEFAULT_HOME_LAYOUT;
   const value = raw as { order?: unknown; hidden?: unknown; settings?: unknown };
   const order = (Array.isArray(value.order) ? value.order : []).filter(isSection);
-  const unique = order.filter((id, i) => order.indexOf(id) === i);
+  const unique: HomeSectionId[] = ['today', ...order.filter((id, i) => id !== 'today' && order.indexOf(id) === i)];
   const hidden = (Array.isArray(value.hidden) ? value.hidden : []).filter(isSection);
   const hiddenSet = new Set(hidden);
   for (const id of HOME_SECTIONS) {

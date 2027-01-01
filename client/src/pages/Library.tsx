@@ -10,19 +10,21 @@ import {
 import { EMPTY_LENGTH, isLengthActive, LengthRange, matchesLength, matchesLevel, matchesQuery, matchesSource, matchesTags, useFilterMatchMode, SourceFilter, videoSearchFields } from '../lib/filters';
 import { useLengthLabel } from '../components/library/LengthFilter';
 import { useMetaLabels } from '../lib/labels';
-import { albumKeyForVideo, FAVORITES_ALBUM_KEY, isExternalAlbumKey, isExternalVideo, toAlbumRouteParam } from '../lib/paths';
+import { albumKeyForVideo, EXTERNAL_ALBUM_PREFIX, FAVORITES_ALBUM_KEY, isExternalAlbumKey, isExternalVideo, toAlbumRouteParam } from '../lib/paths';
 import { toggleVideoFavorite } from '../lib/favorites';
 import { ImportResult, useDescriptionProgress, useImportAvailable } from '../lib/externalImport';
 import { useIsMobile } from '../lib/useIsMobile';
 import VideoDetailsModal from '../components/VideoDetailsModal';
 import YouTubeImportModal from '../components/YouTubeImportModal';
+import MoveToFolderModal from '../components/library/FolderPicker';
+import { folderName, youtubeAlbumName } from '../lib/youtubeFolders';
+import { notify } from '../lib/notify';
 import { inLibrary, Video } from '../types/video';
 import '../styles/library.css';
 import { compareAdded, compareAmount, naturalCompare, sortVideos } from '../lib/videoSort';
 import { timeAgo } from '../lib/dates';
 import { useRootFolderName } from '../lib/rootFolder';
 import { LIBRARY_SCANNED_EVENT, startRescan, useScanStatus } from '../lib/scanStatus';
-import { notify } from '../lib/notify';
 import { isTv } from '../lib/tv';
 import { SETTINGS_SAVED_EVENT } from '../lib/settingsEvents';
 import { FolderPlus, RefreshCw } from 'lucide-react';
@@ -61,6 +63,7 @@ export default function Library() {
   // Only asked once something is being picked: it's for the bar's Clean up.
   const aiAvailable = useAiAvailable(selection.selecting);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [detailsVideo, setDetailsVideo] = useState<Video | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<LibrarySort>('az');
@@ -178,7 +181,7 @@ export default function Library() {
       return {
         key,
         title: isExternalAlbumKey(key)
-          ? (vids[0]?.external_playlist_title || t('library.untitled_playlist'))
+          ? youtubeAlbumName(vids[0], t)
           : key === '.' ? rootName : key,
         cover: stored || (vids[0]?.thumbnail_path ? `/thumbnails/${vids[0].thumbnail_path}` : null),
         count: vids.length,
@@ -256,7 +259,7 @@ export default function Library() {
 
   /** Where a video lives: its playlist for an import, else its folder path (none for loose files). */
   const folderLabel = (video: Video): string | undefined => {
-    if (isExternalVideo(video)) return video.external_playlist_title || t('library.untitled_playlist');
+    if (isExternalVideo(video)) return youtubeAlbumName(video, t);
     const dirs = (video.relative_path || '').split('/').slice(0, -1);
     return dirs.length ? dirs.join(' / ') : undefined;
   };
@@ -317,6 +320,14 @@ export default function Library() {
     });
     setIsImportOpen(false);
     setJustImported(true);
+    // One video slips into a folder, where it's easy to miss: say which.
+    if (result.single && result.playlistId) {
+      const id = result.playlistId;
+      notify(t(result.totalCount > 1 ? 'import.done_videos' : result.alreadyHere ? 'import.done_video_here' : 'import.done_video', { count: result.totalCount, folder: folderName({ id, title: result.playlistTitle }, t) }), 'ok', {
+        duration: 8000,
+        action: { label: t('import.open_folder'), run: () => openAlbum(`${EXTERNAL_ALBUM_PREFIX}${id}`) },
+      });
+    }
   };
 
   // Hidden while searching or filtering, and when the source switch is set to
@@ -563,7 +574,20 @@ export default function Library() {
           onExit={selection.exit}
           allFavorite={picked.length > 0 && picked.every(v => v.is_favorite)}
           onFavorite={() => bulkFavorite(picked, setVideos, t)}
+          onMove={videos.some(isExternalVideo) ? () => setMoveOpen(true) : undefined}
+          canMove={picked.some(isExternalVideo)}
           onCleanup={aiAvailable ? () => cleanDescriptions(picked, t('library.selection_label'), t, 'selection') : undefined}
+        />
+      )}
+      {moveOpen && (
+        <MoveToFolderModal
+          videos={picked}
+          onClose={() => setMoveOpen(false)}
+          onMoved={(moved, change) => {
+            setVideos(prev => prev.map(v => (moved.has(v.id) ? { ...v, ...change } : v)));
+            setMoveOpen(false);
+            selection.exit();
+          }}
         />
       )}
       {bulkOpen && (

@@ -1,0 +1,364 @@
+/**
+ * Glass (Settings › Appearance), on top of any theme.
+ * ===================================================
+ * On with `data-glass` on <body> (lib/glass.ts). Nothing here restyles a
+ * screen: the surface tokens turn see-through, a soft field of the theme's own
+ * colours goes behind the page, and edges catch the light.
+ *
+ * Only what floats over moving content blurs what's behind it: bars, dialogs,
+ * sheets, menus, badges on pictures. Boxes lying on the page don't, because the
+ * field behind them is already smooth, so blurring it would look the same, cost
+ * a layer per card, and trap a card's own menu underneath the next card.
+ */
+
+/* Worked out on <body>, where the theme sets its tokens, then handed to
+   everything in it: a token can't be redefined from itself in one place. */
+body[data-glass] {
+  --g-surface: color-mix(in srgb, #FFFFFF 46%, transparent);
+  --g-warm: color-mix(in srgb, var(--t-surface-warm) 58%, transparent);
+  --g-subtle: color-mix(in srgb, #FFFFFF 40%, transparent);
+  --g-tint: color-mix(in srgb, var(--t-tint) 55%, transparent);
+  --g-band-odd: color-mix(in srgb, var(--t-band-odd) 42%, transparent);
+  --g-band-even: color-mix(in srgb, var(--t-band-even) 42%, transparent);
+  --g-inset: color-mix(in srgb, #FFFFFF 42%, transparent);
+  --g-border: rgba(255, 255, 255, 0.55);
+  --g-solid: var(--t-surface);
+  /* The theme's own edge, for boxes in a dialog: a white one vanishes on a white dialog. */
+  --g-edge: var(--t-border);
+  /* Bars and menus sit right on top of text, so they let less through. */
+  --g-bar: color-mix(in srgb, var(--t-surface) 66%, transparent);
+  --g-menu: color-mix(in srgb, var(--t-surface) 95%, transparent);
+  /* A dialog lies on a darkened page: any clearer and light themes turn murky. */
+  --g-sheet: color-mix(in srgb, var(--t-surface) 92%, transparent);
+  --g-tabs: color-mix(in srgb, var(--t-surface) 66%, transparent);
+  --g-picked: color-mix(in srgb, #FFFFFF 82%, transparent);
+  --g-tab: color-mix(in srgb, var(--t-accent) 14%, rgba(255, 255, 255, 0.5));
+  --g-tab-edge: rgba(255, 255, 255, 0.7);
+  --g-tab-ink: color-mix(in srgb, var(--t-accent) 48%, var(--t-ink));
+  --g-blur: blur(28px) saturate(1.8);
+  /* One hairline edge, a little brighter along the top where light lands, and a soft
+     glow inside it. No second line within: that made the edges look thick. */
+  --g-lit: rgba(255, 255, 255, 0.95);
+  --g-rim: inset 0 0 18px rgba(255, 255, 255, 0.28);
+  --g-drop: 0 14px 36px -18px color-mix(in srgb, var(--t-ink) 34%, transparent);
+  --g-a: #FFB88A; --g-b: #FFD0A1; --g-c: #FFE0B0;
+  --g-strength: 80%;
+  --g-reach: 1;
+  /* The light as it lands along the top and the bottom of the screen, for what can only be
+     one flat colour there: the browser's own bars and the strip behind a phone's top bar. */
+  --g-top: color-mix(in srgb, var(--g-a) 58%, var(--t-page));
+  --g-foot: color-mix(in srgb, var(--g-b) 34%, var(--t-page));
+  /* Light fades along a curve: a straight fade shows its middle and its rim, like a spot
+     sprayed on. One main light, and two dimmer ones. */
+  --g-ramp-a: color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 1), transparent) 0%, color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 0.93), transparent) 14%, color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 0.77), transparent) 28%, color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 0.56), transparent) 42%, color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 0.35), transparent) 56%, color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 0.18), transparent) 70%, color-mix(in srgb, var(--g-a) calc(var(--g-strength) * 0.06), transparent) 84%, transparent 100%;
+  --g-ramp-b: color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.8), transparent) 0%, color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.744), transparent) 14%, color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.616), transparent) 28%, color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.448), transparent) 42%, color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.28), transparent) 56%, color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.144), transparent) 70%, color-mix(in srgb, var(--g-b) calc(var(--g-strength) * 0.048), transparent) 84%, transparent 100%;
+  --g-ramp-c: color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.6), transparent) 0%, color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.558), transparent) 14%, color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.462), transparent) 28%, color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.336), transparent) 42%, color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.21), transparent) 56%, color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.108), transparent) 70%, color-mix(in srgb, var(--g-c) calc(var(--g-strength) * 0.036), transparent) 84%, transparent 100%;
+  /* Grain too fine to see, so long fades don't break into bands. */
+  --g-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.9 .9 .9 0 -.85 .9 .9 .9 0 -.85 .9 .9 .9 0 -.85 0 0 0 0 .014'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29'/%3E%3C/svg%3E");
+}
+/* Each theme's light: its accent, then two shades close to it. Far-apart colours looked like
+   party lights. */
+body[data-glass][data-theme='pastel-pink'] { --g-a: #FFA8D0; --g-b: #F2BDEE; --g-c: #FFCBD8; }
+body[data-glass][data-theme='sky-blue'] { --g-a: #93D0F6; --g-b: #B0CBFB; --g-c: #B8EAF0; }
+body[data-glass][data-theme='watermelon'] { --g-a: #FFB6C2; --g-b: #FFD2C8; --g-c: #A6E8B4; }
+body[data-glass][data-theme='midnight'] { --g-a: #0F4BFF; --g-b: #6A16FF; --g-c: #0068F0; }
+body[data-glass][data-theme='sunset'] { --g-a: #FF3A1C; --g-b: #E30F86; --g-c: #7414F5; }
+body[data-glass][data-theme='forest'] { --g-a: #00A268; --g-b: #009E94; --g-c: #22A62A; }
+body[data-glass][data-theme='pumpkin-patch'] { --g-a: #FF5600; --g-b: #D42600; --g-c: #F07800; }
+
+/* Dark themes go all but black under glass, so the light can be pure colour: over a
+   mid-dark page the same light turns to haze. <html> too, for the edge by the scrollbar. */
+:is(body[data-glass], html:has(> body[data-glass]))[data-theme='midnight'] { --t-page: #02040C; }
+:is(body[data-glass], html:has(> body[data-glass]))[data-theme='sunset'] { --t-page: #09030D; }
+:is(body[data-glass], html:has(> body[data-glass]))[data-theme='forest'] { --t-page: #010D09; }
+:is(body[data-glass], html:has(> body[data-glass]))[data-theme='pumpkin-patch'] { --t-page: #060201; }
+
+/* Dark themes: clear rather than milky, with a finer rim, and light dim enough to read on. */
+body[data-glass]:is([data-theme='midnight'], [data-theme='sunset'], [data-theme='forest'], [data-theme='pumpkin-patch']) {
+  --g-surface: color-mix(in srgb, var(--t-surface) 34%, transparent);
+  --g-warm: color-mix(in srgb, var(--t-surface) 58%, transparent);
+  --g-subtle: rgba(255, 255, 255, 0.06);
+  --g-tint: rgba(255, 255, 255, 0.09);
+  --g-inset: rgba(255, 255, 255, 0.06);
+  --g-border: rgba(255, 255, 255, 0.09);
+  --g-edge: rgba(255, 255, 255, 0.16);
+  --g-bar: color-mix(in srgb, var(--t-surface) 56%, transparent);
+  --g-tabs: color-mix(in srgb, color-mix(in srgb, var(--t-surface) 82%, #FFFFFF) 74%, transparent);
+  --g-sheet: color-mix(in srgb, var(--t-surface) 84%, transparent);
+  --g-picked: rgba(255, 255, 255, 0.17);
+  --g-tab: color-mix(in srgb, var(--t-accent) 20%, transparent);
+  --g-tab-edge: color-mix(in srgb, var(--t-accent) 24%, rgba(255, 255, 255, 0.1));
+  --g-tab-ink: color-mix(in srgb, var(--t-accent) 52%, #FFFFFF);
+  --g-lit: rgba(255, 255, 255, 0.2);
+  --g-rim: inset 0 0 20px rgba(255, 255, 255, 0.02);
+  --g-drop: 0 18px 40px -20px rgba(0, 0, 0, 0.7);
+  --g-strength: 56%;
+  --g-muted: color-mix(in srgb, var(--t-ink-muted) 65%, var(--t-ink));
+  --g-faint: color-mix(in srgb, var(--t-ink-faint) 50%, var(--t-ink-muted));
+  --g-reach: 0.86;
+  --g-top: color-mix(in srgb, var(--g-a) 38%, var(--t-page));
+  --g-foot: color-mix(in srgb, var(--g-b) 20%, var(--t-page));
+}
+
+body[data-glass] > * {
+  --t-surface: var(--g-surface);
+  --t-surface-warm: var(--g-warm);
+  --t-subtle: var(--g-subtle);
+  --t-tint: var(--g-tint);
+  --t-band-odd: var(--g-band-odd);
+  --t-band-even: var(--g-band-even);
+  --t-border: var(--g-border);
+}
+
+/* Quiet text, and coloured text lying right on the page, a step lighter: the glow is vivid. */
+body[data-glass]:is([data-theme='midnight'], [data-theme='sunset'], [data-theme='forest'], [data-theme='pumpkin-patch']) > * { --t-ink-muted: var(--g-muted); --t-ink-faint: var(--g-faint); }
+body[data-glass]:is([data-theme='midnight'], [data-theme='sunset'], [data-theme='forest'], [data-theme='pumpkin-patch']) :is(.rx-eyebrow, .rx-link, .lg-eyebrow) { color: color-mix(in srgb, var(--t-accent) 50%, #FFFFFF); }
+
+/* The coloured light, behind everything and still while the page scrolls: the main light
+   high up, the dimmer ones low down across from it. Two layers, larger than the screen, so
+   they can drift. They're drawn between <html>'s plain colour and <body>, so <body> itself
+   has to be clear. Screens that cover the page bring their own: what's under mustn't show. */
+body[data-glass] { background: transparent; }
+body[data-glass] .rx { background: transparent; }
+body[data-glass] :is(.pb, .pf-screen, .rx-settings-layer) { background: var(--t-page); }
+:is(body[data-glass], body[data-glass] :is(.pb, .pf-screen, .rx-settings-layer))::before,
+:is(body[data-glass], body[data-glass] :is(.pb, .pf-screen, .rx-settings-layer))::after {
+  content: '';
+  position: fixed;
+  inset: -22vmax;
+  z-index: -1;
+  pointer-events: none;
+}
+:is(body[data-glass], body[data-glass] :is(.pb, .pf-screen, .rx-settings-layer))::before {
+  /* On the page's own colour, so <html> is free to match the light at the screen's edge. */
+  background: radial-gradient(calc(100vmax * var(--g-reach)) calc(68vmax * var(--g-reach)) at 34% 10%, var(--g-ramp-a)), var(--t-page);
+}
+:is(body[data-glass], body[data-glass] :is(.pb, .pf-screen, .rx-settings-layer))::after {
+  background:
+    var(--g-grain),
+    radial-gradient(calc(84vmax * var(--g-reach)) calc(70vmax * var(--g-reach)) at 92% 74%, var(--g-ramp-b)),
+    radial-gradient(calc(70vmax * var(--g-reach)) calc(54vmax * var(--g-reach)) at 10% 96%, var(--g-ramp-c));
+}
+
+/* Moving background (Settings > Appearance): the two layers drift past each other. Only
+   their position changes, so nothing is redrawn. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(body[data-glass-motion], body[data-glass-motion] :is(.pb, .pf-screen, .rx-settings-layer))::before {
+    will-change: transform;
+    animation: glass-drift-a 28s ease-in-out infinite alternate;
+  }
+  :is(body[data-glass-motion], body[data-glass-motion] :is(.pb, .pf-screen, .rx-settings-layer))::after {
+    will-change: transform;
+    animation: glass-drift-b 36s ease-in-out infinite alternate;
+  }
+}
+@keyframes glass-drift-a {
+  0% { transform: translate3d(-12vmax, -3vmax, 0); }
+  50% { transform: translate3d(8vmax, 7vmax, 0); }
+  100% { transform: translate3d(16vmax, -4vmax, 0); }
+}
+@keyframes glass-drift-b {
+  0% { transform: translate3d(8vmax, 5vmax, 0); }
+  50% { transform: translate3d(-10vmax, -4vmax, 0); }
+  100% { transform: translate3d(-5vmax, 9vmax, 0); }
+}
+
+/* --- Boxes on the page: clear, with a lit edge. ------------------------------
+   `body:where([data-glass])` weighs just enough to beat a box's own rule and
+   still lose to its states (picked, today, done), which keep their looks. */
+body:where([data-glass]) :is(
+  .rx-nav, .rx-card, .st-card, .dash-today, .dash-guide, .lib-rows, .fpl-card, .fpl-row, .cal-pill, .cal-gc,
+  .cal-sd-card, .pb-week, .pb-day, .pb-filters, .pb-folder, .tie-banner, .ppx-day, .pf-option,
+  .yti-facts, .yti-titles
+) {
+  border-top-color: var(--g-lit);
+  box-shadow: var(--g-rim), var(--g-drop);
+}
+/* Upcoming's days are boxes of their own only across a wide page (dashboard.css). */
+@media (min-width: 768px) {
+  body:where([data-glass]) :where(.hs-item:not(.dash-cols) .dash-upcoming) > .dash-up-row {
+    border-top-color: var(--g-lit);
+    box-shadow: var(--g-rim), var(--g-drop);
+  }
+}
+
+/* --- Glass over moving content: frosted ------------------------------------- */
+body[data-glass] :is(.md-card, .hc, .ai-card, .lib-sheet, .cal-sheet, .pl-sheet, .pb-sheet) {
+  background: var(--g-sheet);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-rim), var(--t-shadow-modal);
+}
+/* Boxes inside a dialog lie flat on it: their page shadow would only smudge the gaps. */
+body[data-glass] :is(.md-card, .hc, .ai-card, .lib-sheet, .cal-sheet, .pl-sheet, .pb-sheet) { --g-drop: 0 0 transparent; }
+/* Fields set into a sheet use the page colour; there it should let the glass through. */
+body[data-glass] :is(.md-card, .hc, .ai-card, .lib-sheet, .cal-sheet, .pl-sheet, .pb-sheet) > * { --t-page: var(--g-inset); --t-border: var(--g-edge); }
+
+body[data-glass] :is(.sel-bar, .job, .job-pill, .pb-bar) {
+  background: var(--g-bar);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-rim), var(--g-drop);
+}
+
+/* Menus are all but solid: one opened inside a glass box can't blur what's behind that
+   box, and its words would run into the page's. */
+body[data-glass] :is(.lib-album-menu, .pl-menu-pop, .md-tag-suggest, .pv-loop-panel) {
+  background: var(--g-menu);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+
+/* The app's own bars float over the page and bend it at their edges, as a thick
+   pane would (--g-lens: components/GlassLens.tsx; browsers that can't, just frost). */
+body[data-glass] :is(.rx-nav, .rx-mobile-head, .rx-tabs) {
+  background: var(--g-bar);
+  -webkit-backdrop-filter: blur(14px) saturate(1.8);
+  /* Blur first: after the lens it fades out at the edges and the page shows through sharp. */
+  backdrop-filter: blur(var(--g-frost, 14px)) saturate(1.7) var(--g-lens, );
+  border: 1px solid var(--g-border);
+  border-top-color: var(--g-lit);
+  box-shadow: var(--g-rim), var(--g-drop);
+}
+body[data-glass] .rx-tabs {
+  z-index: 12;
+  padding: 0 5px;
+  border-width: 1px 0 0;
+  align-items: stretch;
+  /* Its labels are small, so more frost than the bars at the top. */
+  background: color-mix(in srgb, var(--g-solid) 70%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8);
+  backdrop-filter: blur(16px) saturate(1.8);
+  /* No glow inside: along the screen's edges it reads as a frame. */
+  box-shadow: none;
+}
+body[data-glass] .rx-tabs a { position: relative; margin: 6px 0; border-radius: 14px; }
+/* The page you're on: one even, clear piece with a hairline edge. Shine and shadows here looked grubby. */
+body[data-glass] .rx-tabs a.active {
+  background: var(--g-tab);
+  color: var(--g-tab-ink);
+  box-shadow: inset 0 0 0 1px var(--g-tab-edge);
+}
+/* Behind a phone's top bar, the strip up to the screen's edges: the page melts into the light
+   there, or slivers of pictures would pass all round the bar. */
+body[data-glass] .rx-has-tabs::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 84px;
+  z-index: 12;
+  background: color-mix(in srgb, var(--g-top) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  -webkit-mask: linear-gradient(#000 60px, transparent);
+  mask: linear-gradient(#000 60px, transparent);
+  pointer-events: none;
+}
+/* Settings slides under the bar instead of stopping above it. */
+body[data-glass] .rx-settings-layer { bottom: 0; padding-bottom: 84px; }
+/* On a computer the bar normally scrolls away; as glass it stays, so there's something to look through it at. */
+body[data-glass] .rx > .rx-wrap:has(> .rx-nav) { position: sticky; top: 8px; z-index: 12; }
+body[data-glass] .rx:not(.rx-has-tabs) { --rx-stick: 88px; }
+
+/* Strips along the bottom of a dialog: clear at rest, frosted as things slide under. */
+body[data-glass] .ai-foot { background: transparent; }
+body[data-glass] :is(.fpl-filters-foot, .pp-foot, .ppx-actions--pinned) {
+  background: transparent;
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+/* The Library's toolbar: the page melts away under it, with no edge to the strip. */
+body[data-glass] .lib-toolbar { top: var(--rx-stick); background: transparent; }
+body[data-glass] .lib-toolbar::before {
+  content: '';
+  position: absolute;
+  /* As wide as the cards, not the window: past them there's only the page to cover. */
+  inset: -16px max(0px, calc(50% - 600px)) -20px;
+  z-index: -1;
+  /* Enough of the page's colour to read the controls over bright pictures. */
+  background: color-mix(in srgb, var(--g-top) 66%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-mask: linear-gradient(transparent, #000 16px, #000 72%, transparent), linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, #000 16px, #000 72%, transparent), linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+/* Nothing passes under it until the page scrolls, so it only fades in then. */
+@supports (animation-timeline: scroll()) {
+  body[data-glass] .lib-toolbar::before { animation: glass-strip linear both; animation-timeline: scroll(root); animation-range: 60px 180px; }
+  body[data-glass] .rx-has-tabs::before { animation: glass-strip linear both; animation-timeline: scroll(root); animation-range: 0 40px; }
+}
+@keyframes glass-strip { from { opacity: 0; } to { opacity: 1; } }
+body[data-glass] .ppx-actions--pinned::before { display: none; }
+/* A page's fade-in, held on after it ends, would keep blur inside the page from
+   seeing the page. It ends where the page rests anyway. */
+body[data-glass] .animate-fade-in { animation-fill-mode: none; }
+
+/* Settings' tabs: the pill itself is the glass, not a strip around it. The glass is
+   a layer behind the tabs, so it stays put when they scroll sideways, and is fuller
+   than the bars, as headings pass right under the labels. */
+body[data-glass] .st-tabs-wrap { top: var(--rx-stick); background: transparent; }
+body[data-glass] .st-tabs { background: none; }
+body[data-glass] .st-tabs-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0 8px;
+  z-index: -1;
+  border: 1px solid var(--g-border);
+  border-top-color: var(--g-lit);
+  border-radius: 13px;
+  background: var(--g-tabs);
+  box-shadow: var(--g-rim), var(--g-drop);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+
+/* On a picture: light frosted glass with dark ink, whatever the theme, so it reads on
+   dark and bright pictures alike. Buttons blur what's behind; the small labels, of
+   which a page can have hundreds, only let it show through. */
+body[data-glass] :is(.fpl-owned, .rx-heart, .cal-entry-switch, .cal-gc-switch, .pl-menu--cover .pl-menu-btn, .hw-plan-fav, .lib-check:not(.is-on), .lib-hover-actions button, .pb-pick:not(.is-in, .is-on) .pb-pick-mark) {
+  --t-tint: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.56);
+  color: #241A16;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 2px 10px rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(12px) saturate(1.7) brightness(1.15);
+  backdrop-filter: blur(12px) saturate(1.7) brightness(1.15);
+}
+body[data-glass] :is(.rx-heart, .pl-menu--cover .pl-menu-btn, .lib-hover-actions button):hover { background: rgba(255, 255, 255, 0.82); }
+body[data-glass] .rx-heart.is-on { background: rgba(255, 255, 255, 0.82); color: var(--t-accent); }
+body[data-glass] .hw-plan-fav { color: #D81B52; }
+body[data-glass] .fpl-owned { background: rgba(255, 255, 255, 0.82); }
+body[data-glass] .fpl-owned:not(.fpl-add-badge) { color: #15703A; }
+body[data-glass] :is(.rx-dur, .rx-done-badge, .rx-yt-badge, .pp-dur, .pp-step, .ppx-dur, .cal-thumb-dur, .cal-gc-dur, .cal-wd-dur) {
+  background: rgba(255, 255, 255, 0.74);
+  color: #241A16;
+}
+body[data-glass] .rx-yt-badge .yt-glyph { color: #E0142A; }
+body[data-glass] .rx-yt-badge .yt-glyph path + path { fill: #FFFFFF; }
+
+/* Over a dialog, or on a plain row. */
+body[data-glass] .fpl-quick-add {
+  background: var(--g-menu);
+  -webkit-backdrop-filter: blur(12px) saturate(1.6);
+  backdrop-filter: blur(12px) saturate(1.6);
+}
+/* On a phone the AI builder is the whole screen, so nothing may show through it. */
+@media (max-width: 767px) { body[data-glass] .ai-overlay { background: var(--g-solid); } }
+
+/* The picked half of a switch has to stand out from its see-through track. */
+body[data-glass] :is(.rx-seg button.is-on, .st-tabs button.is-on, .pl-kind.is-on, .pv-seg button.is-on, .tie-seg-thumb) {
+  background: var(--g-picked);
+  box-shadow: var(--t-shadow-seg);
+}
+
+/* The YouTube mark's triangle is a cut-out, filled with what it sits on: here, solid. */
+body[data-glass] .yt-glyph { --t-surface: var(--g-solid); --t-surface-warm: var(--g-solid); --t-subtle: var(--g-solid); --t-tint: var(--g-solid); --t-band-even: var(--g-solid); }
+
+/* The Log's bars and pie as tinted glass: flat, clear colour with the page's light coming
+   through, and a hairline edge. No shine, bevel or gradient: those look like old gel
+   buttons. Nearly solid, or the tones run together. */
+body[data-glass] .lg .lg-bar { background: color-mix(in srgb, var(--t-ink) 5%, transparent); }
+body[data-glass] .lg-bar-fill { background: color-mix(in srgb, var(--lg-c) 88%, transparent); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+body[data-glass] .lg-pie-arc { opacity: 0.92; }

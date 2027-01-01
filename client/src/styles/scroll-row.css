@@ -1,0 +1,63 @@
+/** Home's rows of cards (components/home/ScrollRow.tsx). */
+.sr { position: relative; min-width: 0; }
+.sr-nav { display: none; }
+/* A card with a shorter title would otherwise centre itself against its taller neighbours. */
+.sr-row { align-items: start; }
+.dash-upcoming.sr-row { align-items: stretch; }
+
+@media (max-width: 767px) { .hw-plans.sr-row > :nth-child(n + 5) { display: none; } }
+
+@media (min-width: 768px) {
+  /* Edge to edge, as on the website: the first card starts in line with the page, and
+     cards leave past the window's own edge on either side, so none is cut off mid-page.
+     (Upcoming beside another section is a list, not a row: dashboard.css.) */
+  .hs .sr-row:where(:not(.dash-cols .dash-upcoming)) {
+    --sr-edge: max(32px, calc(50vw - 568px));
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--sr-edge);
+    margin: -6px calc(-1 * var(--sr-edge)) -26px;
+    padding: 6px var(--sr-edge) 28px;
+  }
+  .hs .sr-row:where(:not(.dash-cols .dash-upcoming))::-webkit-scrollbar { display: none; }
+  .hs .sr-row:where(:not(.dash-cols .dash-upcoming)) > * { flex: 0 0 272px; width: 272px; scroll-snap-align: start; }
+  .hs .fps-row.sr-row > * { flex-basis: 320px; width: 320px; }
+
+  /* Beside Upcoming: the row starts at its own column and runs off the right edge only,
+     so nothing slides into the gap between the two. */
+  .hs .dash-cols .sr-row:where(:not(.dash-cols .dash-upcoming)) { margin-left: 0; padding-left: 0; scroll-padding-left: 0; }
+  /* A long Upcoming leaves height for more rows of cards (ScrollRow.tsx counts them). */
+  .hs .dash-cols .sr-row.is-stacked {
+    display: grid;
+    grid-template: repeat(var(--sr-rows), auto) / none;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    justify-content: start;
+  }
+}
+
+/* The arrows, in line with the row's heading, which makes room for them. */
+@media (min-width: 768px) and (hover: hover) {
+  .hs .sr-nav { position: absolute; right: 0; bottom: calc(100% + 4px); display: flex; gap: 6px; }
+  .hs :is(.dash-section-head, .fps-head):has(+ .sr > .sr-nav) { padding-right: 94px; }
+  .sr-nav button {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--t-border);
+    border-radius: 11px;
+    background: var(--t-surface);
+    color: var(--t-ink);
+    cursor: pointer;
+    transition: background-color 0.15s, opacity 0.2s;
+  }
+  .sr-nav button:not(:disabled):hover { background: var(--t-tint); }
+  .sr-nav button:disabled { opacity: 0.35; cursor: default; }
+}

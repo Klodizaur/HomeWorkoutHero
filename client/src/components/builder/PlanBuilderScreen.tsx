@@ -19,6 +19,7 @@ import { useMetaLabels } from '../../lib/labels';
 import { INTENSITIES } from '../../lib/metadata';
 import { useTagCatalog } from '../../lib/tagCatalog';
 import { albumKeyForVideo, isExternalAlbumKey } from '../../lib/paths';
+import { youtubeAlbumName } from '../../lib/youtubeFolders';
 import { useIsMobile } from '../../lib/useIsMobile';
 import { formatDuration, stripVideoExt, useVideoTags } from '../../lib/videoTags';
 import YouTubeGlyph from '../icons/YouTubeGlyph';
@@ -211,7 +212,7 @@ export default function PlanBuilderScreen(props: PlanBuilderScreenProps) {
     for (const video of props.videos.filter(inLibrary)) {
       const key = albumKeyForVideo(video);
       const label = isExternalAlbumKey(key)
-        ? (video.external_playlist_title || t('library.untitled_playlist'))
+        ? youtubeAlbumName(video, t)
         : key === '.' ? rootName : key;
       const entry = counts.get(key) || { label, count: 0 };
       entry.count += 1;
@@ -834,6 +835,7 @@ export default function PlanBuilderScreen(props: PlanBuilderScreenProps) {
                 type="button"
                 className="pb-week-menu"
                 aria-label={t('plans.builder_week_options')}
+                aria-expanded={weekMenu}
                 onClick={() => setWeekMenu(v => !v)}
               >
                 <MoreHorizontal size={18} />

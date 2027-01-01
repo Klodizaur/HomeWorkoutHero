@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, RotateCcw, ChevronLeft, ChevronRight, Check, Moon, BookOpen, ExternalLink, X, Clock, SlidersHorizontal, Pin, RefreshCw } from 'lucide-react';
+import { Play, RotateCcw, ChevronLeft, ChevronRight, Check, Moon, BookOpen, ExternalLink, X, Clock, SlidersHorizontal, Pin, RefreshCw, Columns2, Rows2 } from 'lucide-react';
 import { NoteIcon } from '../components/calendar/NoteDay';
 import type { ScheduleItem, ScheduleTextItem } from '../components/calendar/calendarModel';
 import { togglePlaceholderDone } from '../components/calendar/NoteDay';
@@ -8,6 +8,7 @@ import YouTubeGlyph from '../components/icons/YouTubeGlyph';
 import { CompletedBadge } from '../components/library/LibraryCards';
 import { useTranslation } from 'react-i18next';
 import { albumKeyForVideo, isExternalAlbumKey, toAlbumRouteParam } from '../lib/paths';
+import { youtubeAlbumName } from '../lib/youtubeFolders';
 import { timeAgo, useToday } from '../lib/dates';
 import { inLibrary, Video } from '../types/video';
 import { guideUrl } from '../lib/links';
@@ -15,6 +16,7 @@ import { notify } from '../lib/notify';
 import TakeItEasySheet from '../components/TakeItEasySheet';
 import EasyBanner from '../components/EasyBanner';
 import HomeSections from '../components/home/HomeSections';
+import ScrollRow from '../components/home/ScrollRow';
 import FreePlansStrip from '../components/plans/FreePlansStrip';
 import { DEFAULT_HOME_LAYOUT, HomeLayout, HomeSectionId, HomeSettings, normalizeHomeLayout, UPCOMING_COUNTS } from '../lib/homeLayout';
 import PlansWidget from '../components/home/PlansWidget';
@@ -25,7 +27,7 @@ import '../styles/take-it-easy.css';
 import '../styles/home-sections.css';
 
 /** How many of the newest videos the "Recently added" strip shows. */
-const RECENT_COUNT = 8;
+const RECENT_COUNT = 16;
 
 interface ScheduleDay {
   date: string;
@@ -63,8 +65,8 @@ interface PlanInfo {
   lastDate: string;
 }
 
-/** An upcoming day, marked when it comes from another plan (a Take it easy break). */
-type UpcomingDay = ScheduleDay & { slot?: Slot; planName?: string };
+/** A workout day to come, with the plan it's from. */
+type UpcomingDay = ScheduleDay & { slot: Slot; planName: string };
 
 /** One active plan's schedule. Two can run at once: a main plan and an extra. */
 interface PlanSchedule {
@@ -74,6 +76,15 @@ interface PlanSchedule {
   startDate: string;
   schedule: ScheduleDay[];
 }
+
+/** A plan on its own, except that the main plan and its Take it easy break always go together. */
+const withBreak = (plan: PlanSchedule | null, all: PlanSchedule[]): PlanSchedule[] =>
+  !plan ? [] : plan.slot === 'extra' ? [plan] : all.filter(p => p.slot !== 'extra');
+
+/** These plans' workout days after today, by date; on the same day, in the plans' own order. */
+const daysAhead = (plans: PlanSchedule[], today: string): UpcomingDay[] => plans
+  .flatMap(p => p.schedule.filter(d => d.date > today && d.isWorkoutDay).map(d => ({ ...d, slot: p.slot, planName: p.planName })))
+  .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
 export default function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -93,6 +104,11 @@ export default function Dashboard() {
   // Home's layout (order, hidden sections), per profile, and whether it's being arranged.
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(DEFAULT_HOME_LAYOUT);
   const [editingHome, setEditingHome] = useState(false);
+  // The page waits for the layout and today's workout, so it opens as it stays:
+  // no rest day flashing by, and no banner pushing everything down.
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [scheduleReady, setScheduleReady] = useState(false);
+  const ready = settingsReady && scheduleReady;
 
   useEffect(() => {
     fetch('/api/settings')
@@ -101,7 +117,8 @@ export default function Dashboard() {
         setShowGuide(data?.guide_dismissed === false);
         setHomeLayout(normalizeHomeLayout(data?.home_layout));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setSettingsReady(true));
   }, []);
 
   const saveHomeLayout = (layout: HomeLayout) => {
@@ -139,7 +156,7 @@ export default function Dashboard() {
         setEasy(data.takeItEasy ?? null);
         setPlanIndex(i => (i < ordered.length ? (data.takeItEasy?.day >= 1 ? 0 : i) : 0));
       });
-  useEffect(() => { loadSchedules(); }, []);
+  useEffect(() => { loadSchedules().catch(() => {}).finally(() => setScheduleReady(true)); }, []);
 
   // A note day (placeholder) has nothing to play, so it's ticked off right here.
   const [noteBusy, setNoteBusy] = useState(false);
@@ -171,21 +188,21 @@ export default function Dashboard() {
   };
 
   const selectedPlan = planSchedules[planIndex] || null;
-  const upcomingCount = homeLayout.settings.upcoming.count;
+  const { count: upcomingCount, plans: upcomingPlans } = homeLayout.settings.upcoming;
   const pinned = homeLayout.settings.collection.pinned;
   const libraryPreview = useMemo(() => {
     const first = pinned.map(key => allAlbums.find(a => a.key === key)).filter(Boolean) as typeof allAlbums;
     const rest = allAlbums.filter(a => !pinned.includes(a.key));
-    return [...first, ...rest].slice(0, Math.max(4, first.length));
+    return [...first, ...rest].slice(0, Math.max(16, first.length));
   }, [allAlbums, pinned]);
 
   // Everything the page renders is derived from whichever plan is selected, so
   // stepping to the extra plan moves the hero, the banner and the progress
   // panels together.
-  const { todaySchedule, upcomingWorkouts, planInfo } = useMemo(() => {
+  const { todaySchedule, nextWorkout, planInfo } = useMemo(() => {
     const schedule = selectedPlan?.schedule || [];
     if (schedule.length === 0) {
-      return { todaySchedule: null as ScheduleDay | null, upcomingWorkouts: [] as UpcomingDay[], planInfo: null as PlanInfo | null };
+      return { todaySchedule: null as ScheduleDay | null, nextWorkout: null as UpcomingDay | null, planInfo: null as PlanInfo | null };
     }
 
     const workoutDays = schedule.filter(d => d.isWorkoutDay);
@@ -199,25 +216,23 @@ export default function Dashboard() {
 
     const todayIndex = schedule.findIndex(d => d.date === today);
     if (todayIndex === -1) {
-      return { todaySchedule: null as ScheduleDay | null, upcomingWorkouts: [] as UpcomingDay[], planInfo: info };
+      return { todaySchedule: null as ScheduleDay | null, nextWorkout: null as UpcomingDay | null, planInfo: info };
     }
 
-    // Next two workouts, skipping rest days. On the main plan, a Take it easy
-    // break's days count too: they're what's next while the plan is paused.
-    const own: UpcomingDay[] = schedule.slice(todayIndex + 1).filter(d => d.isWorkoutDay);
-    // The main plan and its break are one story: whichever of the two is shown,
-    // what's next comes from both (the lighter days, then where the plan picks up).
-    const partner = selectedPlan?.slot === 'main' ? planSchedules.find(p => p.slot === 'break')
-      : selectedPlan?.slot === 'break' ? planSchedules.find(p => p.slot === 'main') : undefined;
-    const fromBreak: UpcomingDay[] = partner
-      ? partner.schedule.filter(d => d.date > today && d.isWorkoutDay && d.workout).map(d => ({ ...d, slot: partner.slot as Slot, planName: partner.planName }))
-      : [];
     return {
       todaySchedule: schedule[todayIndex],
-      upcomingWorkouts: [...own, ...fromBreak].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).slice(0, upcomingCount),
+      // What a rest day counts down to. The main plan and its Take it easy break
+      // are one story, so for either it's the first day of both.
+      nextWorkout: daysAhead(withBreak(selectedPlan, planSchedules), today)[0] ?? null,
       planInfo: info,
     };
-  }, [selectedPlan, today, planSchedules, upcomingCount]);
+  }, [selectedPlan, today, planSchedules]);
+
+  // Every running plan's next workouts by date, or only the shown plan's (Customise › Upcoming).
+  const upcomingWorkouts = useMemo(
+    () => daysAhead(upcomingPlans === 'both' ? planSchedules : withBreak(selectedPlan, planSchedules), today).slice(0, upcomingCount),
+    [selectedPlan, today, planSchedules, upcomingPlans, upcomingCount],
+  );
 
   useEffect(() => {
     fetch('/api/library/videos')
@@ -249,7 +264,7 @@ export default function Dashboard() {
           .map(([key, vids]) => ({
             key,
             title: isExternalAlbumKey(key)
-              ? (vids[0]?.external_playlist_title || t('library.untitled_playlist'))
+              ? youtubeAlbumName(vids[0], t)
               : key,
             cover: vids[0]?.thumbnail_path ? `/thumbnails/${vids[0].thumbnail_path}` : null,
             count: vids.length,
@@ -289,9 +304,6 @@ export default function Dashboard() {
     ? Math.round((planInfo.completedWorkouts / planInfo.totalWorkouts) * 100)
     : 0;
 
-  /** The first workout day after today — what a rest day counts down to. */
-  const nextWorkout = upcomingWorkouts[0] || null;
-
   const openWorkout = () => {
     if (!todaySchedule?.workout || !firstPendingVideo) return;
     navigate(`/player/${firstPendingVideo.id}/${todaySchedule.workout.id}`);
@@ -317,18 +329,105 @@ export default function Dashboard() {
     pinned: pinned.includes(key) ? pinned.filter(k => k !== key) : [...pinned, key],
   });
 
-  // Each section's own settings, behind its cog while arranging Home.
+  // With many workouts each is a card in a sliding row. When they all come
+  // from the same plan, its name is said once by the heading instead of on every card.
+  const manyUpcoming = upcomingWorkouts.length > 3;
+  const upcomingPlan = manyUpcoming && upcomingWorkouts.every(d => d.slot === upcomingWorkouts[0].slot)
+    ? upcomingWorkouts[0].planName : undefined;
+
+  const upcomingDays = upcomingWorkouts.map(day => {
+    const date = new Date(day.date);
+    // A workout day can hold several videos. Show the first two —
+    // enough to know what the day is, without the list becoming the
+    // page — and count the rest. A day's own card has room for a third.
+    const videos = day.workout?.videos || [];
+    const shown = videos.slice(0, manyUpcoming ? 3 : 2);
+    const extra = videos.length - 2;
+    const moreButton = (count: number, where = '') => count > 0 && (
+      <button type="button" className={`dash-up-more${where}`} onClick={() => navigate('/calendar')}>
+        {t('dashboard.more_videos', { count })}
+      </button>
+    );
+    const { slot } = day;
+    const pill = (
+      <span className={`dash-plan-pill${slot === 'main' ? '' : ` is-${slot}`}`}>{t(slotLabelKey(slot))}</span>
+    );
+    return (
+      <div className="dash-up-row" key={`${slot}:${day.date}`}>
+        <span className="dash-up-date">
+          <span className="dash-up-dow">
+            {date.toLocaleDateString(i18n.language, { weekday: 'short' }).toUpperCase()}
+          </span>
+          <span className="dash-up-day">{date.getDate()}</span>
+          {/* On a day's own card: always there, so a day says which plan it's from by itself. */}
+          <span className="dash-up-slot">{pill}</span>
+          {videos.length > 1 && <span className="dash-up-count">{t('dashboard.album_videos', { count: videos.length })}</span>}
+        </span>
+
+        <div className="dash-up-main">
+          <div className="dash-up-plan">
+            {pill}
+            <span className="dash-up-plan-name">{day.planName}</span>
+          </div>
+
+          {day.workout?.placeholder && (
+            <div className="dash-up-note"><NoteIcon kind={day.workout.kind} activity={day.workout.activity} text={day.workout.name} size={16} /><span>{day.workout.name}</span>{day.workout.minutes ? <span className="dash-up-note-min">{t('calendar.note_minutes', { count: day.workout.minutes })}</span> : null}</div>
+          )}
+
+          {shown.map((video, at) => (
+            <button
+              type="button"
+              key={video.id}
+              className={`dash-up-video${at > 1 ? ' is-third' : ''}`}
+              onClick={() => day.workout && navigate(`/player/${video.id}/${day.workout.id}`)}
+            >
+              {video.thumbnail
+                ? <img className="dash-up-thumb" src={thumbUrl(video.thumbnail)!} alt="" loading="lazy" />
+                : <span className="dash-up-thumb" />}
+              <span className="dash-up-title rx-clamp-2">{stripExt(video.filename)}</span>
+            </button>
+          ))}
+
+          {manyUpcoming ? <>{moreButton(extra, ' in-list')}{moreButton(extra - 1, ' in-card')}</> : moreButton(extra)}
+        </div>
+      </div>
+    );
+  });
+
+  // With Upcoming last there's nothing to put beside it, so that choice stays away.
+  const somethingAfterUpcoming = homeLayout.order.slice(homeLayout.order.indexOf('upcoming') + 1).some(id => !homeLayout.hidden.includes(id));
+
+  // Each section's own settings, in its row of the Customise panel.
   const homeOptions: Partial<Record<HomeSectionId, React.ReactNode>> = {
     upcoming: (
-      <div className="hs-opt-row">
-        <span>{t('home.opt_show_next')}</span>
-        <div className="hs-seg">
-          {UPCOMING_COUNTS.map(n => (
-            <button key={n} type="button" className={upcomingCount === n ? 'is-on' : ''} onClick={() => setHomeSetting('upcoming', { count: n })}>{n}</button>
-          ))}
+      <>
+        <div className="hs-opt-row">
+          <span>{t('home.opt_show_next')}</span>
+          <div className="hs-seg">
+            {UPCOMING_COUNTS.map(n => (
+              <button key={n} type="button" className={upcomingCount === n ? 'is-on' : ''} onClick={() => setHomeSetting('upcoming', { ...homeLayout.settings.upcoming, count: n })}>{n}</button>
+            ))}
+          </div>
         </div>
-        <span>{t('home.opt_workouts', { count: upcomingCount })}</span>
-      </div>
+        <div className="hs-opt-row">
+          <span>{t('home.opt_which')}</span>
+          <div className="hs-seg">
+            {(['both', 'viewed'] as const).map(v => (
+              <button key={v} type="button" className={upcomingPlans === v ? 'is-on' : ''} aria-pressed={upcomingPlans === v} onClick={() => setHomeSetting('upcoming', { ...homeLayout.settings.upcoming, plans: v })}>{t(`home.opt_${v}`)}</button>
+            ))}
+          </div>
+        </div>
+        {somethingAfterUpcoming && <div className="hs-opt-row hs-opt-row--wide">
+          <span>{t('home.opt_beside')}</span>
+          <div className="hs-seg">
+            {(['rows', 'columns'] as const).map(l => (
+              <button key={l} type="button" className={homeLayout.settings.upcoming.layout === l ? 'is-on' : ''} aria-pressed={homeLayout.settings.upcoming.layout === l} onClick={() => setHomeSetting('upcoming', { ...homeLayout.settings.upcoming, layout: l })}>
+                {l === 'rows' ? <Rows2 size={15} /> : <Columns2 size={15} />}{t(`home.opt_${l}`)}
+              </button>
+            ))}
+          </div>
+        </div>}
+      </>
     ),
     collection: (
       <div className="hs-opt-row" style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
@@ -380,7 +479,7 @@ export default function Dashboard() {
           <div className="dash-today-body">
             <div className="dash-today-meta">
               {selectedPlan && (
-                <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                <span className={`dash-plan-pill${selectedPlan.slot === 'main' ? '' : ` is-${selectedPlan.slot}`}`}>
                   {t(slotLabelKey(selectedPlan.slot))}
                 </span>
               )}
@@ -441,7 +540,7 @@ export default function Dashboard() {
                   MAIN/EXTRA badge the plan cards use — the hero already says
                   which plan it is, so it doesn't need to shout. */}
               {selectedPlan && (
-                <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                <span className={`dash-plan-pill${selectedPlan.slot === 'main' ? '' : ` is-${selectedPlan.slot}`}`}>
                   {t(slotLabelKey(selectedPlan.slot))}
                 </span>
               )}
@@ -503,7 +602,7 @@ export default function Dashboard() {
           <div className="dash-today-body">
             <div className="dash-today-meta">
               {selectedPlan && (
-                <span className={`dash-plan-pill${selectedPlan.slot === 'break' ? ' is-break' : ''}`}>
+                <span className={`dash-plan-pill${selectedPlan.slot === 'main' ? '' : ` is-${selectedPlan.slot}`}`}>
                   {t(slotLabelKey(selectedPlan.slot))}
                 </span>
               )}
@@ -558,70 +657,20 @@ export default function Dashboard() {
     upcoming: (<section>
           <div className="dash-section-head">
             <h3 className="rx-section-title">{t('dashboard.upcoming')}</h3>
+            {upcomingPlan && (
+              <span className="dash-up-plan dash-up-plan--all">
+                <span className="dash-up-plan-name">{upcomingPlan}</span>
+              </span>
+            )}
             <button type="button" className="rx-link" onClick={() => navigate('/calendar')}>
               {t('dashboard.view_calendar')}
             </button>
           </div>
-          <div className="rx-card dash-upcoming">
-            {upcomingWorkouts.length === 0 ? (
-              <p className="dash-empty rx-muted">{t('dashboard.no_upcoming')}</p>
-            ) : (
-              upcomingWorkouts.map(day => {
-                const date = new Date(day.date);
-                // A workout day can hold several videos. Show the first two —
-                // enough to know what the day is, without the list becoming the
-                // page — and count the rest.
-                const videos = day.workout?.videos || [];
-                const shown = videos.slice(0, 2);
-                const extra = videos.length - shown.length;
-                return (
-                  <div className="dash-up-row" key={day.date}>
-                    <span className="dash-up-date">
-                      <span className="dash-up-dow">
-                        {date.toLocaleDateString(i18n.language, { weekday: 'short' }).toUpperCase()}
-                      </span>
-                      <span className="dash-up-day">{date.getDate()}</span>
-                    </span>
-
-                    <div className="dash-up-main">
-                      <div className="dash-up-plan">
-                        {selectedPlan && (
-                          <span className={`dash-plan-pill${(day.slot ?? selectedPlan.slot) === 'break' ? ' is-break' : ''}`}>
-                            {t(slotLabelKey(day.slot ?? selectedPlan.slot))}
-                          </span>
-                        )}
-                        <span className="dash-up-plan-name">{day.planName ?? planInfo?.name}</span>
-                      </div>
-
-                      {day.workout?.placeholder && (
-                        <div className="dash-up-note"><NoteIcon kind={day.workout.kind} activity={day.workout.activity} text={day.workout.name} size={16} /><span>{day.workout.name}</span>{day.workout.minutes ? <span className="dash-up-note-min">{t('calendar.note_minutes', { count: day.workout.minutes })}</span> : null}</div>
-                      )}
-
-                      {shown.map(video => (
-                        <button
-                          type="button"
-                          key={video.id}
-                          className="dash-up-video"
-                          onClick={() => day.workout && navigate(`/player/${video.id}/${day.workout.id}`)}
-                        >
-                          {video.thumbnail
-                            ? <img className="dash-up-thumb" src={thumbUrl(video.thumbnail)!} alt="" loading="lazy" />
-                            : <span className="dash-up-thumb" />}
-                          <span className="dash-up-title rx-clamp-2">{stripExt(video.filename)}</span>
-                        </button>
-                      ))}
-
-                      {extra > 0 && (
-                        <button type="button" className="dash-up-more" onClick={() => navigate('/calendar')}>
-                          {t('dashboard.more_videos', { count: extra })}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+          {upcomingWorkouts.length === 0
+            ? <div className="rx-card dash-upcoming"><p className="dash-empty rx-muted">{t('dashboard.no_upcoming')}</p></div>
+            : manyUpcoming
+              ? <ScrollRow className={`rx-card dash-upcoming is-week${upcomingPlan ? ' is-one-plan' : ''}`}>{upcomingDays}</ScrollRow>
+              : <div className="rx-card dash-upcoming">{upcomingDays}</div>}
         </section>),
     collection: (<section>
           <div className="dash-section-head">
@@ -630,9 +679,7 @@ export default function Dashboard() {
               {t('nav.library')}
             </button>
           </div>
-          {/* A grid on desktop; on mobile it becomes a strip that bleeds to the
-              page edges, so a fifth album is visibly cut off rather than hidden. */}
-          <div className="dash-collection">
+          <ScrollRow className="dash-collection">
             {libraryPreview.map(album => (
               <button
                 type="button"
@@ -658,7 +705,7 @@ export default function Dashboard() {
                 </span>
               </button>
             ))}
-          </div>
+          </ScrollRow>
         </section>),
     recent: (recentVideos.length > 0 && (
         <section>
@@ -668,7 +715,7 @@ export default function Dashboard() {
               {t('nav.library')}
             </button>
           </div>
-          <div className="dash-recent">
+          <ScrollRow className="dash-recent">
             {recentVideos.map(video => (
               <button
                 type="button"
@@ -691,11 +738,12 @@ export default function Dashboard() {
                 <span className="dash-album-count rx-muted">{timeAgo(video.added_at!, i18n.language)}</span>
               </button>
             ))}
-          </div>
+          </ScrollRow>
         </section>
       )),
     free_plans: (
       <FreePlansStrip
+        count={16}
         onOpen={slug => navigate(`/plans?free=${slug}`)}
         onBrowse={() => navigate('/plans?free=all')}
       />
@@ -719,7 +767,7 @@ export default function Dashboard() {
         )}
         {/* Both plans run at once, so the hero shows one at a time rather than
             stacking two or quietly hiding the second. */}
-        {planSchedules.length > 1 && (
+        {ready && planSchedules.length > 1 && (
           <div className="dash-plan-step">
             <button
               type="button"
@@ -739,7 +787,7 @@ export default function Dashboard() {
         )}
       </header>
 
-      {showGuide && (
+      {ready && showGuide && (
         <aside className="dash-guide">
           <span className="dash-guide-icon"><BookOpen size={20} /></span>
           <div className="dash-guide-text">
@@ -756,18 +804,18 @@ export default function Dashboard() {
         </aside>
       )}
 
-      {easy && (
+      {ready && easy && (
         <EasyBanner easy={easy} mainPlanName={mainSchedule?.planName ?? ''} todayName={breakToday?.workout?.name ?? null} onChanged={loadSchedules} />
       )}
 
-      <HomeSections
+      {ready && <HomeSections
         sections={homeSections}
         options={homeOptions}
         layout={homeLayout}
         editing={editingHome}
         onChange={saveHomeLayout}
         onDone={() => setEditingHome(false)}
-      />
+      />}
 
       {easyOpen && mainSchedule && (
         <TakeItEasySheet

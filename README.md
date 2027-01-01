@@ -114,7 +114,7 @@ How you get and use your videos is up to you, and it's on you to respect copyrig
 
 ## For developers
 
-You'll need **Node.js 20+**.
+You'll need **Node.js 22+**.
 
 ```bash
 npm install

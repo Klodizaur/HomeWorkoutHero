@@ -26,6 +26,8 @@ import { useDragSelect } from '../lib/dragSelect';
 import { bulkFavorite, cleanDescriptions } from '../lib/bulkActions';
 import SelectionBar from '../components/library/SelectionBar';
 import BulkTagEditor from '../components/library/BulkTagEditor';
+import MoveToFolderModal from '../components/library/FolderPicker';
+import { folderName, isYoutubeFolder, youtubeAlbumName } from '../lib/youtubeFolders';
 
 const PAGE = 24;
 
@@ -39,6 +41,7 @@ export default function Album() {
   useDragSelect(videoArea, () => selection.ids, selection.set);
   const picked = videos.filter(v => selection.ids.has(v.id));
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [albumKey, setAlbumKey] = useState<string>('');
   // User-picked cover, or null to fall back to the first video's thumbnail.
   const [customImage, setCustomImage] = useState<string | null>(null);
@@ -186,11 +189,15 @@ export default function Album() {
 
   // The playlist name is stored on every video in the album, so any of them
   // can supply it.
-  const playlistTitle = mainVideos[0]?.external_playlist_title || t('library.untitled_playlist');
+  // From the address too, so "From YouTube" has its name before its videos load.
+  const playlistTitle = folderName({ id: playlistId, title: mainVideos[0]?.external_playlist_title }, t);
+  // A folder made in the app isn't on YouTube: nothing to check, open or link to there.
+  const isFolder = isYoutubeFolder(playlistId);
+  const isPlaylist = Boolean(playlistId) && playlistId !== 'unknown' && !isFolder;
 
   const handleRenamePlaylist = async () => {
     if (!playlistId) return;
-    const next = window.prompt(t('library.rename_playlist'), playlistTitle);
+    const next = window.prompt(t(isFolder ? 'library.rename_folder' : 'library.rename_playlist'), playlistTitle);
     const trimmed = next?.trim();
     if (!trimmed || trimmed === playlistTitle) return;
 
@@ -218,7 +225,7 @@ export default function Album() {
   // The album's ⋯ menu: closes on a click outside it or Escape.
   const [moreOpen, setMoreOpen] = useState(false);
   // The playlist on YouTube: to open it there, or copy its link (says "Copied" for a moment).
-  const playlistUrl = playlistId && playlistId !== 'unknown' ? `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}` : null;
+  const playlistUrl = playlistId && isPlaylist ? `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}` : null;
   const [copied, setCopied] = useState(false);
   const copyPlaylistLink = async () => {
     if (!playlistUrl) return;
@@ -305,14 +312,14 @@ export default function Album() {
       const res = await fetch(`/api/external/playlist/${encodeURIComponent(playlistId)}/usage`);
       const usage = await res.json();
       if (usage?.planCount > 0) {
-        warning = `\n\n${t('library.delete_playlist_in_use', { count: usage.planCount })}`;
+        warning = `\n\n${t(isFolder ? 'library.delete_folder_in_use' : 'library.delete_playlist_in_use', { count: usage.planCount })}`;
       }
     } catch {
       // Usage is advisory; a failed check shouldn't block the delete.
     }
 
     const ok = await confirmDialog({
-      title: t('library.delete_playlist'),
+      title: t(isFolder ? 'library.delete_folder' : 'library.delete_playlist'),
       message: `${t('library.delete_playlist_confirm', { name: playlistTitle })}${warning}`.trim(),
       confirmLabel: t('plans.delete'),
       danger: true,
@@ -382,7 +389,7 @@ export default function Album() {
   const relMeta = (video: Video) => {
     // Favourites mixes every folder, so say where each video lives.
     if (isFavoritesAlbum) {
-      if (isExternalVideo(video)) return video.external_playlist_title || undefined;
+      if (isExternalVideo(video)) return youtubeAlbumName(video, t);
       const dirs = toPosixPath(video.relative_path || '').split('/').slice(0, -1);
       return dirs.length ? dirs.join(' / ') : rootName;
     }
@@ -435,7 +442,7 @@ export default function Album() {
             {/* A YouTube album: one action in sight, the rest in its ⋯ menu. */}
             {isExternalAlbum ? (
               <>
-                {playlistId && playlistId !== 'unknown' && (
+                {isPlaylist && (
                   <button type="button" className="lib-folder-action" onClick={handleCheckForNew} disabled={checking}>
                     <RefreshCw size={14} className={`lib-action-icon${checking ? ' lib-spin' : ''}`} />
                     <span>{checking ? t('library.check_new_checking') : t('library.check_new')}</span>
@@ -472,7 +479,7 @@ export default function Album() {
                         </button>
                       )}
                       <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void handleRenamePlaylist(); }}>
-                        <Pencil size={16} />{t('library.rename_playlist')}
+                        <Pencil size={16} />{t(isFolder ? 'library.rename_folder' : 'library.rename_playlist')}
                       </button>
                       {/* Only imported playlists carry descriptions worth cleaning up. */}
                       {aiAvailable && (
@@ -481,7 +488,7 @@ export default function Album() {
                         </button>
                       )}
                       <button type="button" role="menuitem" className="is-danger" onClick={() => { setMoreOpen(false); void handleDeletePlaylist(); }}>
-                        <Trash2 size={16} />{t('library.delete_playlist')}
+                        <Trash2 size={16} />{t(isFolder ? 'library.delete_folder' : 'library.delete_playlist')}
                       </button>
                     </div>
                   )}
@@ -694,7 +701,22 @@ export default function Album() {
           onExit={selection.exit}
           allFavorite={picked.length > 0 && picked.every(v => v.is_favorite)}
           onFavorite={() => bulkFavorite(picked, setVideos, t)}
+          onMove={mainVideos.some(isExternalVideo) ? () => setMoveOpen(true) : undefined}
+          canMove={picked.some(isExternalVideo)}
           onCleanup={aiAvailable ? () => cleanDescriptions(picked, t('library.selection_label'), t, 'selection') : undefined}
+        />
+      )}
+      {moveOpen && (
+        <MoveToFolderModal
+          videos={picked}
+          onClose={() => setMoveOpen(false)}
+          onMoved={(moved, change) => {
+            setVideos(prev => prev.map(v => (moved.has(v.id) ? { ...v, ...change } : v)));
+            setMoveOpen(false);
+            selection.exit();
+            // Everything moved out: the album is gone.
+            if (isExternalAlbum && mainVideos.every(v => moved.has(v.id))) navigate('/library', { replace: true });
+          }}
         />
       )}
       {bulkOpen && (

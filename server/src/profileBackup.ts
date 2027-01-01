@@ -45,6 +45,7 @@ export interface ProfileBackup {
     equipment?: string | null; training_type?: string | null; body_parts?: string | null; themes?: string | null; intensity?: string | null; level?: string | null;
     /** The album this profile has it in, when that differs from where it first came in. Older backups don't have it. */
     own_playlist_id?: string | null;
+    own_placed?: number;
     /** This profile's own description and album name (null: as the video comes). */
     own_description?: string | null; own_playlist_title?: string | null;
   }[];
@@ -80,7 +81,7 @@ export function buildProfileBackup(profileId: string): ProfileBackup {
       SELECT v.id, v.filename, v.filepath, COALESCE(v.source, 'local') AS source, v.external_id,
         pv.relative_path, pv.is_favorite, pv.in_library,
         pv.equipment, pv.training_type, pv.body_parts, pv.themes, pv.intensity, pv.level,
-        pv.description AS own_description, pv.external_playlist_title AS own_playlist_title, pv.external_playlist_id AS own_playlist_id
+        pv.description AS own_description, pv.external_playlist_title AS own_playlist_title, pv.external_playlist_id AS own_playlist_id, pv.placed AS own_placed
       FROM profile_videos pv JOIN videos v ON v.id = pv.video_id WHERE pv.profile_id = ?
     `).all(profileId) as ProfileBackup['videos'],
     plans: db.prepare('SELECT * FROM workout_plans WHERE profile_id = ?').all(profileId) as Record<string, unknown>[],
@@ -197,14 +198,15 @@ export function restoreProfileBackup(profileId: string, backup: ProfileBackup): 
       db.prepare(`
         INSERT OR REPLACE INTO profile_videos
           (profile_id, video_id, relative_path, is_favorite, in_library, equipment, training_type, body_parts, themes, intensity, level,
-           description, external_playlist_title, external_playlist_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           description, external_playlist_title, external_playlist_id, placed)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         profileId, id, v.relative_path || '', v.is_favorite ? 1 : 0, v.in_library === 0 ? 0 : 1,
         ...(['equipment', 'training_type', 'body_parts', 'themes', 'intensity', 'level'] as const).map(c => (typeof v[c] === 'string' ? v[c] : null)),
         typeof v.own_description === 'string' ? v.own_description : null,
         typeof v.own_playlist_title === 'string' ? v.own_playlist_title : null,
         typeof v.own_playlist_id === 'string' ? v.own_playlist_id : null,
+        v.own_placed === 1 ? 1 : 0,
       );
       videos++;
     }

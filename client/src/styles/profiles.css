@@ -239,6 +239,10 @@
 }
 .pf-primary:disabled { opacity: 0.6; cursor: default; }
 
+/* Glass and its moving background, under the themes in the first setup. */
+.pf-looks { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.pf-look { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; color: var(--t-ink); text-align: left; }
+
 /* --- Add-profile wizard ------------------------------------------------------------ */
 .pf-options { display: flex; flex-direction: column; gap: 10px; }
 .pf-option {

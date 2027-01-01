@@ -9,6 +9,7 @@ import { formatVideoRow, VIDEO_COLUMNS } from './library.js';
 import { autoTagFromTitle, themesFromChannel, themesFromTitle } from '../autoTag.js';
 import { listCustomTags } from '../tags.js';
 import { PROFILE_VIDEOS, requireProfile } from '../profiles.js';
+import { GENERAL_FOLDER, listFolders, moveToFolder, pickFolder, youtubeVideoId } from '../youtubeFolders.js';
 
 type TitleMode = { titles: 'original' | 'translated'; lang?: string };
 const TITLE_MODE_KEY = (playlistId: string) => `youtube_titles:${playlistId}`;
@@ -319,6 +320,31 @@ export default async function (fastify: FastifyInstance) {
     return reply.send({ success: true, pending });
   });
 
+  /** Search YouTube, marking what's in this profile's library already. */
+  fastify.get('/search', async (request, reply) => {
+    const profileId = requireProfile(request, reply);
+    if (!profileId) return;
+    const { q, titles, lang } = request.query as { q?: string; titles?: string; lang?: string };
+    const query = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    if (!query) return reply.code(400).send({ error: 'Nothing to search for', code: 'failed' });
+    const resolver = resolverFor('https://www.youtube.com/');
+    if (!resolver?.search) return reply.code(503).send({ error: 'Search is not available', code: 'unavailable' });
+    try {
+      const found = await resolver.search(query, { titles: titles === 'translated' ? 'translated' : 'original', lang });
+      const here = db.prepare(`SELECT 1 FROM ${PROFILE_VIDEOS} AS videos WHERE source = ? AND external_id = ? AND in_library = 1`);
+      return reply.send({
+        videos: found.map(v => ({
+          externalId: v.externalId, title: v.title, url: v.url, durationSeconds: v.durationSeconds,
+          channelName: v.channelName ?? null, inLibrary: Boolean(here.get(profileId, resolver.source, v.externalId)),
+        })),
+      });
+    } catch (err) {
+      const code = err instanceof PlaylistResolveError ? err.code : 'failed';
+      request.log.warn(err);
+      return reply.code(code === 'unavailable' ? 503 : 502).send({ error: 'Search failed', code });
+    }
+  });
+
   /** How this profile's playlist import is getting on, for the import window to show (null when none is running). */
   fastify.get('/import/progress', async (request, reply) => {
     const profileId = requireProfile(request, reply);
@@ -339,8 +365,19 @@ export default async function (fastify: FastifyInstance) {
 
   async function importPlaylist(request: any, reply: any, profileId: string) {
     const progress = importProgress.get(profileId)!;
-    const { url, titles, lang, refresh } = request.body as { url?: string; titles?: string; lang?: string; refresh?: boolean };
-    const trimmed = typeof url === 'string' ? url.trim() : '';
+    const { url, titles, lang, refresh, single, folder: wantedFolder } = request.body as {
+      url?: string; titles?: string; lang?: string; refresh?: boolean; single?: boolean; folder?: { id?: string; name?: string };
+    };
+    let trimmed = typeof url === 'string' ? url.trim() : '';
+    // One video: a link to one, or `single` for one opened from a playlist
+    // (watch?v=…&list=…). It goes into a folder rather than an album of its own.
+    const videoId = youtubeVideoId(trimmed);
+    const oneVideo = Boolean(videoId && (single || !/[?&]list=/.test(trimmed)));
+    const folder = oneVideo ? pickFolder(profileId, wantedFolder ?? { id: GENERAL_FOLDER }) : null;
+    if (oneVideo) {
+      if (!folder) return reply.code(400).send({ error: 'No such folder', code: 'failed' });
+      trimmed = `https://www.youtube.com/watch?v=${videoId}`;
+    }
     if (!trimmed) {
       return reply.code(400).send({ error: 'A playlist link is required', code: 'unsupported_url' });
     }
@@ -449,7 +486,9 @@ export default async function (fastify: FastifyInstance) {
       GROUP BY external_playlist_title ORDER BY n DESC LIMIT 1
     `).get(playlist.playlistId) as { title: string; n: number } | undefined;
     const existingAlbumTitle = named && named.n * 2 >= prepared.length ? named.title : null;
-    const albumTitle = existingAlbumTitle || playlist.title;
+    // A single video's shared row belongs to no playlist: the general folder, unnamed.
+    const albumTitle = oneVideo ? null : existingAlbumTitle || playlist.title;
+    const sharedAlbumId = oneVideo ? GENERAL_FOLDER : playlist.playlistId;
 
     // The importer's own themes ("Shrek") are recognised in titles too.
     const ownThemes = listCustomTags(profileId).theme;
@@ -459,6 +498,17 @@ export default async function (fastify: FastifyInstance) {
     const hadBefore = new Set((db.prepare(
       `SELECT id FROM ${PROFILE_VIDEOS} AS videos WHERE external_playlist_id = ? AND in_library = 1`
     ).all(profileId, playlist.playlistId) as { id: string }[]).map(v => v.id));
+    // Where each video already is for this profile. Checking a playlist for new
+    // videos leaves the ones they moved elsewhere where they put them.
+    const whereNow = db.prepare(`
+      SELECT COALESCE(pv.external_playlist_id, v.external_playlist_id) AS album, COALESCE(pv.external_playlist_title, v.external_playlist_title) AS title, pv.placed AS placed
+      FROM profile_videos pv JOIN videos v ON v.id = pv.video_id WHERE pv.profile_id = ? AND pv.video_id = ? AND pv.in_library = 1
+    `);
+    const before = new Map(prepared.map(r => [r.id, whereNow.get(profileId, r.id) as { album: string | null; title: string | null; placed: number } | undefined]));
+    const movedAway = new Set(refresh ? prepared.filter(r => {
+      const now = before.get(r.id);
+      return now?.placed === 1 && now.album !== playlist.playlistId;
+    }).map(r => r.id) : []);
     db.transaction(() => {
       for (const row of prepared) {
         if (row.isNew) {
@@ -471,7 +521,7 @@ export default async function (fastify: FastifyInstance) {
           for (const t of [...playlistThemes, ...themesFromChannel(row.channelName)]) if (!tags.themes.includes(t)) tags.themes.push(t);
           insertStmt.run(
             row.id, row.title, row.videoUrl, row.thumbnailPath, row.durationSeconds,
-            resolver.source, row.externalId, row.videoUrl, playlist.playlistId, albumTitle,
+            resolver.source, row.externalId, row.videoUrl, sharedAlbumId, albumTitle,
             JSON.stringify(tags.equipment), JSON.stringify(tags.training_type),
             JSON.stringify(tags.body_parts), tags.intensity, row.channelName, row.channelUrl,
             JSON.stringify(tags.themes)
@@ -479,7 +529,7 @@ export default async function (fastify: FastifyInstance) {
         } else {
           updateStmt.run(
             row.thumbnailPath, row.durationSeconds, row.videoUrl,
-            playlist.playlistId, row.id
+            sharedAlbumId, row.id
           );
           if (row.channelName) {
             db.prepare('UPDATE videos SET channel_name = ?, channel_url = COALESCE(?, channel_url) WHERE id = ?').run(row.channelName, row.channelUrl, row.id);
@@ -488,7 +538,7 @@ export default async function (fastify: FastifyInstance) {
       }
       // The album's name as it comes, for anyone who hasn't renamed it; a
       // rename is each profile's own (below), so it's never overwritten here.
-      db.prepare(
+      if (!oneVideo) db.prepare(
         'UPDATE videos SET external_playlist_title = ? WHERE external_playlist_id = ? AND external_playlist_title IS NULL'
       ).run(albumTitle, playlist.playlistId);
       // The playlist joins the importer's library (a video someone else
@@ -498,6 +548,12 @@ export default async function (fastify: FastifyInstance) {
          ON CONFLICT(profile_id, video_id) DO UPDATE SET in_library = 1`
       );
       for (const row of prepared) addToLibrary.run(profileId, row.id);
+      if (folder) {
+        // Already in an album, and no folder picked in particular: it stays where it is.
+        const inAnAlbum = before.get(prepared[0].id)?.album;
+        if (!inAnAlbum || folder.id !== GENERAL_FOLDER) moveToFolder(profileId, prepared.map(r => r.id), folder);
+        return;
+      }
       // For this profile, each video is now in this album, whatever album other
       // profiles have it in. Moving it here also leaves its old album name behind
       // (this profile's only).
@@ -506,10 +562,10 @@ export default async function (fastify: FastifyInstance) {
         FROM profile_videos pv JOIN videos v ON v.id = pv.video_id WHERE pv.profile_id = ? AND pv.video_id = ?
       `);
       // Back in the album it first came in with: as it comes. In another one: that album, by this album's name.
-      const intoAlbum = db.prepare('UPDATE profile_videos SET external_playlist_id = ?, external_playlist_title = ? WHERE profile_id = ? AND video_id = ?');
+      const intoAlbum = db.prepare('UPDATE profile_videos SET external_playlist_id = ?, external_playlist_title = ?, placed = 0 WHERE profile_id = ? AND video_id = ?');
       for (const row of prepared) {
         const now = effective.get(profileId, row.id) as { playlist: string | null; shared: string | null } | undefined;
-        if (!now || now.playlist === playlist.playlistId) continue;
+        if (!now || now.playlist === playlist.playlistId || movedAway.has(row.id)) continue;
         if (now.shared === playlist.playlistId) intoAlbum.run(null, null, profileId, row.id);
         else intoAlbum.run(playlist.playlistId, albumTitle, profileId, row.id);
       }
@@ -541,22 +597,26 @@ export default async function (fastify: FastifyInstance) {
     // long to read whole: what's missing may just be past the end.
     let removedCount = 0;
     if (refresh && !playlist.truncated) {
+      const placedByHand = db.prepare('SELECT 1 FROM profile_videos WHERE profile_id = ? AND video_id = ? AND placed = 1');
       const onYouTube = new Set(playlist.items.map(i => i.externalId));
       const gone = (db.prepare(
         `SELECT id, external_id FROM ${PROFILE_VIDEOS} AS videos WHERE external_playlist_id = ? AND in_library = 1`
       ).all(profileId, playlist.playlistId) as { id: string; external_id: string | null }[])
-        .filter(v => v.external_id && !onYouTube.has(v.external_id));
+        .filter(v => v.external_id && !onYouTube.has(v.external_id) && !placedByHand.get(profileId, v.id));
       leaveAlbum(profileId, gone.map(v => v.id));
       removedCount = gone.length;
     }
-    saveTitleMode(profileId, playlist.playlistId, mode);
+    if (!oneVideo) saveTitleMode(profileId, playlist.playlistId, mode);
 
     return reply.send({
       success: true,
-      playlistId: playlist.playlistId,
+      single: oneVideo,
+      // For one video: it was in the library already (and `playlistId` says where it is).
+      alreadyHere: oneVideo && Boolean(before.get(prepared[0].id)),
+      playlistId: oneVideo ? videos[0]?.external_playlist_id ?? null : playlist.playlistId,
       playlistTitle: videos[0]?.external_playlist_title || albumTitle,
       // Videos that weren't in the app before (for "3 new videos").
-      addedCount: prepared.filter(r => !hadBefore.has(r.id)).length,
+      addedCount: prepared.filter(r => !hadBefore.has(r.id) && !movedAway.has(r.id)).length,
       removedCount,
       truncated: playlist.truncated,
       importedCount: prepared.filter(r => r.isNew).length,
@@ -564,6 +624,28 @@ export default async function (fastify: FastifyInstance) {
       videos,
     });
   }
+
+  /** Where a YouTube video can go: this profile's YouTube albums and folders. */
+  fastify.get('/folders', async (request, reply) => {
+    const profileId = requireProfile(request, reply);
+    if (!profileId) return;
+    return reply.send({ folders: listFolders(profileId) });
+  });
+
+  /** Move YouTube videos to a folder: one that's there (`folder.id`) or a new one (`folder.name`). */
+  fastify.post('/move', async (request, reply) => {
+    const profileId = requireProfile(request, reply);
+    if (!profileId) return;
+    const { videoIds, folder: wanted } = (request.body || {}) as { videoIds?: unknown; folder?: unknown };
+    const ids = Array.isArray(videoIds) ? videoIds.filter((v): v is string => typeof v === 'string') : [];
+    if (ids.length === 0) return reply.code(400).send({ error: 'No videos to move' });
+    const folder = pickFolder(profileId, wanted);
+    if (!folder) return reply.code(400).send({ error: 'No such folder' });
+
+    const movedIds = moveToFolder(profileId, ids, folder);
+    if (movedIds.length === 0) return reply.code(404).send({ error: 'Only YouTube videos in your library can be moved' });
+    return reply.send({ success: true, folder: { id: folder.id, title: folder.title }, movedIds });
+  });
 
   /** Rename an imported album. Grouping is by playlist ID, so this is display-only. */
   fastify.patch('/playlist/:playlistId', async (request, reply) => {

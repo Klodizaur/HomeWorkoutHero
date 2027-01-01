@@ -21,7 +21,7 @@ const AVATARS = ['avatar-1', 'avatar-2', 'avatar-3', 'avatar-4', 'avatar-5', 'av
 /** What a profile that starts from scratch gets, rather than anyone else's choices. */
 const FRESH_SETTINGS: Record<string, string> = {
   workout_pattern: JSON.stringify([1, 1, 1, 1, 1, 0]),
-  theme: 'midnight',
+  theme: 'pastel-orange',
   calendar_view: 'list',
   video_directory: '',
   exclude_paths: JSON.stringify([]),

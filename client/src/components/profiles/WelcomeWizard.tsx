@@ -1,3 +1,6 @@
+import { applyGlass } from '../../lib/glass';
+import { applyTheme } from '../../lib/theme';
+import { isTv } from '../../lib/tv';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +19,19 @@ import LanguageToggle from './LanguageToggle';
  * A brand-new install has no videos yet, so it carries on to Settings to pick
  * the video folder.
  */
+function OnOff({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="pf-look">
+      <span>{label}</span>
+      <div className="rx-seg" role="group" aria-label={label}>
+        <button type="button" className={on ? 'is-on' : ''} aria-pressed={on} onClick={() => onChange(true)}>{t('settings.mood_on')}</button>
+        <button type="button" className={!on ? 'is-on' : ''} aria-pressed={!on} onClick={() => onChange(false)}>{t('settings.mood_off')}</button>
+      </div>
+    </div>
+  );
+}
+
 export default function WelcomeWizard({ profile, onDone }: { profile: ProfileInfo; onDone: () => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
@@ -23,10 +39,14 @@ export default function WelcomeWizard({ profile, onDone }: { profile: ProfileInf
   const [pin, setPin] = useState(EMPTY_PIN);
   const [hasLibrary, setHasLibrary] = useState<boolean | null>(null);
   // The profile's theme, previewed across the screen as soon as it's tapped.
-  const [theme, setTheme] = useState(() => document.body.getAttribute('data-theme') || 'midnight');
+  const [theme, setTheme] = useState(() => document.body.getAttribute('data-theme') || 'pastel-orange');
+  // The glass look and its moving background, previewed the same way.
+  const [glass, setGlass] = useState(false);
+  const [motion, setMotion] = useState(false);
+  const changeGlass = (on: boolean, moving: boolean) => { setGlass(on); setMotion(moving); applyGlass(on, moving); };
   // Which message, not its text: shown in whatever language is current.
   const [error, setError] = useState<{ key: string; params?: Record<string, unknown> } | null>(null);
-  const errorText = error ? String(t(error.key, error.params)) : null;
+  const errorText = error ? String(t(error.key, error.params ?? {})) : null;
   const [busy, setBusy] = useState(false);
   // Your own photo, shrunk and waiting to be uploaded with everything else.
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
@@ -52,6 +72,8 @@ export default function WelcomeWizard({ profile, onDone }: { profile: ProfileInf
       .then(data => {
         setHasLibrary(Boolean(data?.video_directory));
         if (data?.theme) setTheme(data.theme);
+        setGlass(data?.glass === true);
+        setMotion(data?.glass_motion === true);
       })
       .catch(() => setHasLibrary(true));
   }, []);
@@ -77,8 +99,8 @@ export default function WelcomeWizard({ profile, onDone }: { profile: ProfileInf
         await fetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ theme }),
-        }).catch(() => { /* the theme can be picked again in Settings */ });
+          body: JSON.stringify({ theme, glass, glass_motion: motion }),
+        }).catch(() => { /* the look can be picked again in Settings */ });
       }
       if (hasLibrary === false) window.location.assign('/settings');
       else onDone();
@@ -127,7 +149,13 @@ export default function WelcomeWizard({ profile, onDone }: { profile: ProfileInf
 
         <div className="pf-field">
           <span className="pf-label">{t('profiles.theme')}</span>
-          <ThemeChooser value={theme} onChange={next => { setTheme(next); document.body.setAttribute('data-theme', next); }} />
+          <ThemeChooser value={theme} onChange={next => { setTheme(next); applyTheme(next); }} />
+          {!isTv && (
+            <div className="pf-looks">
+              <OnOff label={t('settings.glass')} on={glass} onChange={on => changeGlass(on, motion)} />
+              {glass && <OnOff label={t('settings.glass_motion')} on={motion} onChange={moving => changeGlass(true, moving)} />}
+            </div>
+          )}
         </div>
 
         <PinChooser value={pin} onChange={setPin} />

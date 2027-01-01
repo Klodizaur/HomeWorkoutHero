@@ -7,6 +7,7 @@ import TapeView from '../components/calendar/TapeView';
 import WeekView from '../components/calendar/WeekView';
 import GridView from '../components/calendar/GridView';
 import DayDetails from '../components/calendar/DayDetails';
+import NoPlan from '../components/calendar/NoPlan';
 import { PlanSchedule, unionDates } from '../components/calendar/calendarModel';
 import { PlanThumb, planThumbEmpty, scheduleThumbs } from '../components/plans/PlanCards';
 import '../styles/calendar.css';
@@ -111,10 +112,7 @@ export default function Calendar() {
     return (
       <div className="rx-wrap cal-empty-page">
         <h1 className="rx-h1">{t('nav.calendar')}</h1>
-        <div className="cal-none">
-          <strong>{t('calendar.no_active_schedule')}</strong>
-          <div>{t('calendar.upload_in_settings')}</div>
-        </div>
+        <NoPlan onStarted={loadSchedule} />
       </div>
     );
   }

@@ -25,6 +25,7 @@ import fs from 'fs';
 import path from 'path';
 import db, { DATA_DIR } from './db.js';
 import { PROFILE_VIDEOS } from './profiles.js';
+import { isFolderId } from './youtubeFolders.js';
 import { nanoid } from 'nanoid';
 import { parseMinutes } from './minutes.js';
 import { parsePlaceholderKind } from './placeholderKind.js';
@@ -224,8 +225,9 @@ function toExportedVideo(row: any): ExportedVideo {
     source: row.source,
     externalId: row.external_id || undefined,
     externalUrl: row.external_url ?? null,
-    externalPlaylistId: row.external_playlist_id ?? null,
-    externalPlaylistTitle: row.external_playlist_title ?? null,
+    // A playlist is the same for everyone; a folder is the exporter's own, and stays with them.
+    externalPlaylistId: isFolderId(row.external_playlist_id) ? null : row.external_playlist_id ?? null,
+    externalPlaylistTitle: isFolderId(row.external_playlist_id) ? null : row.external_playlist_title ?? null,
     ...(row.channel_name ? { channelName: row.channel_name, ...(row.channel_url ? { channelUrl: row.channel_url } : {}) } : {}),
     ...shared,
   };

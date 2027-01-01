@@ -57,6 +57,12 @@ export interface PlaylistResolver {
   resolve(url: string, options?: ResolveOptions): Promise<ResolvedPlaylist>;
 
   /**
+   * Videos matching some words, best match first; none is an empty list.
+   * Optional: without it the app takes links only. Throws like {@link resolve}.
+   */
+  search?(query: string, options?: ResolveOptions): Promise<ExternalVideo[]>;
+
+  /**
    * Descriptions for the given videos, keyed by external ID.
    *
    * Separate from {@link resolve} because listing a playlist is one cheap
